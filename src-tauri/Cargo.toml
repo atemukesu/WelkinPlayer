@@ -34,6 +34,10 @@ log = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking", "json"] }
 quick-xml = "0.37"
 percent-encoding = "2"
+# QQ's word-by-word lyrics arrive zlib-compressed after a custom DES pass.
+flate2 = "1"
+# Provider name matching and the QRC/background-lyric heuristics.
+regex = "1"
 # Bounded concurrency for the recursive PROPFIND library walk.
 futures-util = "0.3"
 # Backoff sleep for transient WebDAV retries (the runtime itself comes from Tauri).

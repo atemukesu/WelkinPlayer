@@ -1,88 +1,105 @@
 // Copyright 2026 Atemukesu
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Lyric transport and persistence.
+//! Lyric provider commands and persistence.
 //!
-//! All provider logic (search, platform-ID resolution, response shaping) lives
-//! in the frontend (`src/lib/lyricSources.ts`). This module only provides the
-//! two things the webview cannot do on its own:
-//!
-//! * [`lyric_http_get`] — music-platform endpoints do not send CORS headers, so
-//!   requests are tunnelled through Rust (restricted to an allowlist of hosts).
-//! * [`save_track_lyrics`] — write a fetched lyric to the local cache **and**
-//!   upload it next to the audio file as a same-named `.lrc` on WebDAV, so the
-//!   `local` source finds it on every later play.
+//! Provider integration (search, matching, encrypted QRC decoding, TTML
+//! serialization) lives in [`crate::lyrics`]. This module exposes it over Tauri
+//! and keeps the cache/WebDAV sidecar write.
 
-use std::time::Duration;
-
-use reqwest::{header, Client, Url};
 use tauri::AppHandle;
 
 use super::media::{asset_hash, lyric_path, resolve_cache_dir, write_lyric};
 use crate::core::error::AppError;
 use crate::data::backend::backend_for;
+use crate::lyrics::{
+    self, AmllMatch, LyricFetchResult, LyricIds, LyricMatch, LyricQuery,
+};
 
-/// A desktop browser UA; the music platforms reject the default agent.
-const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-     (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-
-/// Hosts the lyric tunnel is allowed to reach.
-const ALLOWED_HOSTS: [&str; 3] = ["api.amll.dev", "music.163.com", "c.y.qq.com"];
-
-fn http_client() -> Result<Client, AppError> {
-    Ok(Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(20))
-        .user_agent(USER_AGENT)
-        .build()?)
+/// Search NetEase and return the best matching song.
+#[tauri::command]
+pub async fn lyric_search_netease(query: LyricQuery) -> Result<Option<LyricMatch>, AppError> {
+    lyrics::search_netease(&query).await
 }
 
-/// GET a lyric-provider URL and return the response body as text.
-///
-/// The frontend builds the URL (query parameters, encoding); Rust only performs
-/// transport so the webview never hits CORS. `referer` is required by some
-/// platforms and is passed through unchanged.
+/// Search NetEase and return every hit, for the interactive search box.
 #[tauri::command]
-pub async fn lyric_http_get(url: String, referer: Option<String>) -> Result<String, AppError> {
-    let parsed = Url::parse(&url).map_err(|error| {
-        AppError::invalid_argument("url", format!("无效的歌词接口地址：{error}"))
-    })?;
-    if parsed.scheme() != "https" {
-        return Err(AppError::invalid_argument("url", "歌词接口必须使用 https"));
-    }
-    let host = parsed.host_str().unwrap_or_default();
-    if !ALLOWED_HOSTS.contains(&host) {
-        return Err(AppError::invalid_argument(
-            "url",
-            format!("不允许的歌词来源：{host}"),
-        ));
-    }
+pub async fn lyric_search_netease_all(query: LyricQuery) -> Result<Vec<LyricMatch>, AppError> {
+    lyrics::search_netease_all(&query).await
+}
 
-    log::info!("lyric http GET {}", parsed.as_str());
+/// Search QQ Music and return the best matching song.
+#[tauri::command]
+pub async fn lyric_search_qq(query: LyricQuery) -> Result<Option<LyricMatch>, AppError> {
+    lyrics::search_qq(&query).await
+}
 
-    let http = http_client()?;
-    let mut request = http.get(parsed);
-    if let Some(referer) = referer.filter(|value| !value.is_empty()) {
-        request = request.header(header::REFERER, referer);
-    }
+/// Search QQ Music and return every hit, for the interactive search box.
+#[tauri::command]
+pub async fn lyric_search_qq_all(query: LyricQuery) -> Result<Vec<LyricMatch>, AppError> {
+    lyrics::search_qq_all(&query).await
+}
 
-    let response = request.send().await?;
-    let status = response.status();
-    if !status.is_success() {
-        let bytes = response.bytes().await.unwrap_or_default();
-        let body = String::from_utf8_lossy(&bytes);
-        let preview: String = body.chars().take(200).collect();
-        log::warn!("lyric http {status}: {preview}");
-        return Err(AppError::other(format!("歌词接口返回 {status}")));
-    }
+/// Search the AMLL database by free text.
+#[tauri::command]
+pub async fn lyric_search_amll(query: String) -> Result<Vec<AmllMatch>, AppError> {
+    lyrics::search_amll(&query).await
+}
 
-    // Decode the bytes as UTF-8 explicitly. QQ answers with `text/html` and no
-    // charset, and these payloads are UTF-8; going through a guessed legacy
-    // encoding would turn the Chinese/Japanese text into mojibake.
-    let bytes = response.bytes().await?;
-    let body = String::from_utf8_lossy(&bytes).into_owned();
-    log::info!("lyric http {status} -> {} chars", body.chars().count());
-    Ok(body)
+/// Fetch one AMLL entry by its database filename.
+#[tauri::command]
+pub async fn lyric_fetch_amll_file(filename: String) -> Result<Option<String>, AppError> {
+    lyrics::lyric_from_amll_file(&filename).await
+}
+
+/// Resolve a QQ song MID to its numeric song id (needed for word-by-word QRC).
+#[tauri::command]
+pub async fn lyric_qq_numeric_id(mid: String) -> Result<Option<String>, AppError> {
+    lyrics::resolve_qq_numeric_id(&mid).await
+}
+
+/// Fetch NetEase line-level lyrics (with translation when available).
+#[tauri::command]
+pub async fn lyric_fetch_netease(id: String) -> Result<Option<String>, AppError> {
+    lyrics::lyric_from_netease(&id).await
+}
+
+/// Fetch QQ lyrics, preferring word-by-word QRC over line-level LRC.
+#[tauri::command]
+pub async fn lyric_fetch_qq(ids: LyricIds) -> Result<Option<LyricFetchResult>, AppError> {
+    lyrics::lyric_from_qq_best(&ids).await
+}
+
+/// Fetch AMLL word-by-word TTML by platform id, falling back to a name search.
+#[tauri::command]
+pub async fn lyric_fetch_amll(
+    ids: LyricIds,
+    query: LyricQuery,
+) -> Result<Option<LyricFetchResult>, AppError> {
+    lyrics::lyric_from_amll(&ids, &query).await
+}
+
+/// Stamp a fetched lyric with its origin (and normalise full-width digits).
+#[tauri::command]
+pub fn lyric_tag(
+    content: String,
+    source: String,
+    source_id: Option<String>,
+    fetched: Option<String>,
+) -> String {
+    lyrics::tag_lyric(
+        &content,
+        &source,
+        source_id.as_deref(),
+        fetched.as_deref(),
+    )
+}
+
+/// The same-named `.lrc` sidecar path for an audio path, mirroring the Rust
+/// reader/writer so the editor never re-derives the rule itself.
+#[tauri::command]
+pub fn lyric_sidecar_path(path: String) -> Option<String> {
+    lyric_path(&path).ok()
 }
 
 /// Outcome of [`save_track_lyrics`]: the local cache always succeeds, while the

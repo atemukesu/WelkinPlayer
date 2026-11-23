@@ -13,8 +13,8 @@ import { detectFormat } from "lyric-kit";
 import { readLyricSource, tagLyric } from "../lib/lyricTag";
 import { narrowFullWidthDigits } from "../lib/lyricWidth";
 import { readLyricOffset, supportsLyricOffset, writeLyricOffset } from "../lib/lyricOffset";
-import { lyricPlatformLink, lyricSidecarPath, parseAmllAddress, parseNeteaseId, parseQqIds, type ParsedLyricIds } from "../lib/lyricLink";
-import { lyricFromAmll, lyricFromNetease, lyricFromQqBest, LyricResolver, resolveQqNumericId, searchNetease, searchQq } from "../lib/lyricSources";
+import { lyricPlatformLink, parseAmllAddress, parseNeteaseId, parseQqIds, type ParsedLyricIds } from "../lib/lyricLink";
+import { lyricFromAmll, lyricFromNetease, lyricFromQqBest, resolveQqNumericId } from "../lib/lyricSources";
 import { pushToast } from "../lib/toast";
 import { usePlayerStore } from "../stores/player";
 import { useSourcesStore } from "../stores/sources";
@@ -22,8 +22,9 @@ import { useProfileStore } from "../stores/profile";
 import { useLyricsStore } from "../stores/lyrics";
 import { trackKey } from "../lib/sources";
 import LayeredSelect from "../components/LayeredSelect.vue";
+import LyricSearch from "../components/LyricSearch.vue";
 
-import type { LyricFetchResult } from "../lib/lyricSources";
+import type { LyricFetchResult, LyricSearchProvider } from "../lib/lyricSources";
 
 /** Mirrors the Rust `LyricSaveResult` returned by `save_track_lyrics`. */
 type LyricSaveResult = { uploaded: boolean; uploadError: string | null };
@@ -46,7 +47,12 @@ const editorOpen = ref(false);
 const downloadProvider = ref<"netease" | "qq" | "amll">("netease");
 const downloadInput = ref("");
 const downloading = ref(false);
-const searching = ref(false);
+const searchOpen = ref(false);
+/** Default text for the search box: the open track's title and artist. */
+const searchSeed = computed(() => {
+  const info = track.value;
+  return [info?.title, info?.artist].filter(Boolean).join(" ").trim();
+});
 /**
  * Resolved QQ ids for the current input. The numeric id is what the
  * word-by-word QRC endpoint wants, and it never appears in a pasted
@@ -69,7 +75,16 @@ const format = computed(() => {
   }
 });
 
-const sidecarPath = computed(() => lyricSidecarPath(props.path));
+const sidecarPath = ref<string | null>(null);
+watch(
+  () => props.path,
+  async (path) => {
+    sidecarPath.value = path
+      ? await invoke<string | null>("lyric_sidecar_path", { path }).catch(() => null)
+      : null;
+  },
+  { immediate: true },
+);
 const platformLink = computed(() => lyricPlatformLink(source.value, tag.value?.sourceId));
 const dirty = computed(() => content.value !== savedSnapshot.value);
 const disabled = computed(() => !!key.value && profile.isLyricsDisabled(key.value));
@@ -254,20 +269,7 @@ async function downloadLyrics() {
     }
 
     // Tag with the origin so the "来源" section and platform link keep working.
-    const tagged = tagLyric(narrowFullWidthDigits(hit.content), {
-      source: downloadProvider.value,
-      sourceId: hit.sourceId,
-    });
-    const result = await invoke<LyricSaveResult>("save_track_lyrics", { sourceId: props.sourceId, path: props.path, content: tagged });
-    content.value = tagged;
-    savedSnapshot.value = tagged;
-    loadError.value = "";
-    editorOpen.value = true;
-    if (result.uploadError) {
-      pushToast("warning", t("lyricsEditor.uploadFailed", { value: result.uploadError }));
-    } else {
-      pushToast("success", t("lyricsEditor.downloaded"));
-    }
+    await applyFetchedLyric(hit.content, hit.sourceId, downloadProvider.value);
   } catch (error) {
     emit("friendlyError", error);
   } finally {
@@ -275,42 +277,32 @@ async function downloadLyrics() {
   }
 }
 
-/** Search the selected provider by title/artist and fill in the best match. */
-async function autoSearch() {
-  if (!props.path || searching.value) return;
-  const query = trackQuery();
-  if (!query.title.trim()) {
-    pushToast("warning", t("lyricsEditor.searchNoTrack"));
-    return;
+/** Tag fetched lyrics with their origin, persist them and show the result. */
+async function applyFetchedLyric(
+  rawContent: string,
+  sourceId: string | undefined,
+  provider: LyricSearchProvider,
+) {
+  const tagged = await tagLyric(narrowFullWidthDigits(rawContent), { source: provider, sourceId });
+  const result = await invoke<LyricSaveResult>("save_track_lyrics", { sourceId: props.sourceId, path: props.path, content: tagged });
+  content.value = tagged;
+  savedSnapshot.value = tagged;
+  loadError.value = "";
+  editorOpen.value = true;
+  if (result.uploadError) {
+    pushToast("warning", t("lyricsEditor.uploadFailed", { value: result.uploadError }));
+  } else {
+    pushToast("success", t("lyricsEditor.downloaded"));
   }
-  searching.value = true;
-  try {
-    if (downloadProvider.value === "amll") {
-      const resolver = new LyricResolver(query);
-      await resolver.netease();
-      await resolver.qq();
-      const ids = resolver.cached;
-      const address = ids.netease
-        ? `https://music.163.com/song?id=${ids.netease}`
-        : ids.qqMid
-          ? `https://y.qq.com/n/ryqq/songDetail/${ids.qqMid}`
-          : null;
-      if (!address) { pushToast("error", t("lyricsEditor.searchEmpty")); return; }
-      downloadInput.value = address;
-      pushToast("success", t("lyricsEditor.searchFound", { value: address }));
-      return;
-    }
+}
 
-    const match = downloadProvider.value === "qq" ? await searchQq(query) : await searchNetease(query);
-    if (!match) { pushToast("error", t("lyricsEditor.searchEmpty")); return; }
-    downloadInput.value = match.id;
-    // Keep the numeric id: the MID alone can only ever fetch line-level lyrics.
-    if (downloadProvider.value === "qq") qqMatch.value = { qqMid: match.id, qqId: match.altId };
-    pushToast("success", t("lyricsEditor.searchFound", { value: `${match.title} · ${match.artist}` }));
+/** Apply a lyric picked in the provider search dialog. */
+async function onSearchPick(result: LyricFetchResult & { provider: LyricSearchProvider }) {
+  if (!props.path) return;
+  try {
+    await applyFetchedLyric(result.content, result.sourceId, result.provider);
   } catch (error) {
     emit("friendlyError", error);
-  } finally {
-    searching.value = false;
   }
 }
 
@@ -438,11 +430,19 @@ watch(() => props.path, loadLyrics, { immediate: true });
         </div>
         <p class="mt-3 border-l-2 border-line-strong pl-3 text-xs text-muted">{{ t(idHelpKey) }}</p>
         <div class="mt-4 flex flex-wrap items-center gap-3">
-          <button type="button" class="ak-clip-tr flex h-10 items-center gap-2 border border-line px-4 text-[13px] font-semibold transition-colors hover:border-accent hover:text-accent disabled:opacity-50" :disabled="searching || downloading || !props.path" @click="autoSearch"><Search :size="15" />{{ searching ? t("lyricsEditor.searching") : t("lyricsEditor.search") }}</button>
+          <button type="button" class="ak-clip-tr flex h-10 items-center gap-2 border border-line px-4 text-[13px] font-semibold transition-colors hover:border-accent hover:text-accent disabled:opacity-50" :disabled="!props.path" @click="searchOpen = true"><Search :size="15" />{{ t("lyricsEditor.searchLyrics") }}</button>
           <button type="button" class="ak-clip-tr flex h-10 items-center gap-2 bg-accent px-5 text-[13px] font-bold text-accent-fg transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50" :disabled="downloading || !props.path" @click="downloadLyrics"><Download :size="15" />{{ downloading ? t("lyricsEditor.downloading") : t("lyricsEditor.download") }}</button>
         </div>
       </section>
     </template>
+
+    <LyricSearch
+      :open="searchOpen"
+      :initial-query="searchSeed"
+      :initial-provider="downloadProvider"
+      @close="searchOpen = false"
+      @pick="onSearchPick"
+    />
 
     <Teleport to="body">
       <div v-if="editorOpen" class="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4">

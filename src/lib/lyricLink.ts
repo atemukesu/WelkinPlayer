@@ -3,23 +3,10 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
-//! Derive the WebDAV sidecar location and the platform page for a lyric.
+//! Derive the public platform page for a lyric.
 //!
-//! The lyric sidecar lives next to the audio file as a same-named `.lrc`
-//! (see the Rust `lyric_path` mirror in `src-tauri/src/commands/media.rs`).
 //! Provenance written by [`tagLyric`](../lib/lyricTag) lets us turn a
 //! QQ / NetEase fetch back into the song's public page.
-
-/** Replace the audio extension with `.lrc`, mirroring the Rust `lyric_path`. */
-export function lyricSidecarPath(trackPath: string | null | undefined): string | null {
-  if (!trackPath) return null;
-  const slash = trackPath.lastIndexOf("/");
-  const dir = slash < 0 ? "" : trackPath.slice(0, slash + 1);
-  const fileName = slash < 0 ? trackPath : trackPath.slice(slash + 1);
-  const dot = fileName.lastIndexOf(".");
-  if (dot < 0) return null;
-  return `${dir}${fileName.slice(0, dot)}.lrc`;
-}
 
 /** Build the public song page for a QQ / NetEase lyric, if one can be derived. */
 export function lyricPlatformLink(source: string | null | undefined, sourceId: string | null | undefined): string | null {

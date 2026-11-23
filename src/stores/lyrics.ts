@@ -341,10 +341,10 @@ export const useLyricsStore = defineStore("lyrics", () => {
     provider: LyricProvider,
     sourceId?: string,
   ) {
-    // Stored copies get the half-width form too, so a later cache hit (or the
-    // WebDAV sidecar) is already clean and the editor never sees １６４ again.
-    const tagged = tagLyric(narrowFullWidthDigits(content), { source: provider, sourceId });
     try {
+      // Stored copies get the half-width form too, so a later cache hit (or the
+      // WebDAV sidecar) is already clean and the editor never sees １６４ again.
+      const tagged = await tagLyric(narrowFullWidthDigits(content), { source: provider, sourceId });
       const result = await invoke<{ uploaded: boolean; uploadError: string | null }>(
         "save_track_lyrics",
         { sourceId: trackSourceId, path, content: tagged },
