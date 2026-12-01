@@ -398,6 +398,41 @@ export const usePlayerStore = defineStore("player", () => {
   }
 
   /**
+   * Queue tracks to play immediately after the current one ("Play next").
+   *
+   * The backend de-duplicates: a track already in the queue is moved after the
+   * current item instead of appearing twice. On a metered connection the same
+   * cloud/cache prompt as starting a queue is shown, but the existing queue's
+   * authorization is left untouched.
+   */
+  async function playNextTracks(items: Track[]) {
+    const valid = items.filter((item) => !item.unavailable && item.path);
+    if (valid.length === 0) return;
+    let targets = valid;
+    if (useNetworkStore().metered && !valid.every(isOfflinePlayable)) {
+      const offline = valid.filter(isOfflinePlayable);
+      const choice = await requestMeteredPlayback({ total: valid.length, offline: offline.length });
+      if (choice === "cancel") return;
+      if (choice === "cached") {
+        if (offline.length === 0) {
+          pushToast("warning", i18n.global.t("playback.metered.noCached"));
+          return;
+        }
+        targets = offline;
+      }
+    }
+    const keys = targets
+      .map((item) => trackKey(item))
+      .filter((key): key is string => !!key);
+    if (keys.length === 0) return;
+    try {
+      await invoke("playback_play_next", { keys });
+    } catch (error) {
+      console.warn("[welkin] playback_play_next failed", error);
+    }
+  }
+
+  /**
    * Reorder the live queue without restarting the current track. Used when
    * smart transitions are switched on while this playlist is already playing.
    */
@@ -648,6 +683,7 @@ export const usePlayerStore = defineStore("player", () => {
     previous,
     selectTrack,
     playInQueue,
+    playNextTracks,
     reorderQueue,
     toggleShuffle,
     cycleRepeat,

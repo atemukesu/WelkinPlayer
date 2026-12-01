@@ -919,6 +919,79 @@ impl PlaybackContext {
         self.set_transition_plans(Vec::new());
     }
 
+    /// Queue tracks to play immediately after the current one ("Play next").
+    ///
+    /// A track that is already queued is *moved* to the slot after the current
+    /// one instead of being duplicated, so choosing play-next for a song further
+    /// down pulls it forward. When nothing is queued yet, the request starts a
+    /// new queue from these tracks and plays the first one.
+    pub fn play_next(&self, keys: &[String], cached_only: bool) {
+        let mut items = Self::items_from_keys(keys);
+        if cached_only {
+            items = self.cached_items(items);
+        }
+        if items.is_empty() {
+            return;
+        }
+        let mut inner = self.inner.lock().unwrap();
+        if inner.queue.is_empty() {
+            inner.cached_only = cached_only;
+            inner.base_queue = items.clone();
+            inner.queue = items;
+            inner.index = 0;
+            inner.playing = true;
+            let snapshot = self.snapshot_locked(&inner);
+            drop(inner);
+            self.apply_current(true);
+            self.emit(snapshot);
+            return;
+        }
+        let current = inner
+            .index
+            .try_into()
+            .ok()
+            .filter(|&i: &usize| i < inner.queue.len())
+            .map(|i| inner.queue[i].clone());
+        // The playing track is already "next" in the sense that matters here;
+        // never duplicate it. Everything else is removed from wherever it sits
+        // and re-inserted directly after the current item.
+        let targets: Vec<QueueItem> = items
+            .into_iter()
+            .filter(|item| current.as_ref() != Some(item))
+            .collect();
+        if targets.is_empty() {
+            return;
+        }
+        fn insert_after(
+            list: &mut Vec<QueueItem>,
+            current: Option<&QueueItem>,
+            targets: &[QueueItem],
+        ) {
+            list.retain(|item| !targets.contains(item));
+            let at = current
+                .and_then(|current| list.iter().position(|item| item == current))
+                .map(|i| i + 1)
+                .unwrap_or(0);
+            for (offset, item) in targets.iter().enumerate() {
+                list.insert((at + offset).min(list.len()), item.clone());
+            }
+        }
+        insert_after(&mut inner.queue, current.as_ref(), &targets);
+        insert_after(&mut inner.base_queue, current.as_ref(), &targets);
+        if inner.base_queue.is_empty() {
+            inner.base_queue = inner.queue.clone();
+        }
+        inner.index = current
+            .and_then(|current| inner.queue.iter().position(|item| item == &current))
+            .map(|i| i as i64)
+            .unwrap_or(0);
+        let snapshot = self.snapshot_locked(&inner);
+        drop(inner);
+        // Queueing does not change what is currently loaded; only the upcoming
+        // order is emitted so the UI's "Next up" list updates immediately.
+        self.emit(snapshot);
+    }
+
     /// Reorder the current queue in place, keeping the playing track.
     ///
     /// Used when smart transitions are switched on mid-playback: the queue was

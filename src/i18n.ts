@@ -302,6 +302,7 @@ const messages = {
         menu: {
           favorite: "喜欢",
           unfavorite: "取消喜欢",
+          playNext: "下一首播放",
           addToPlaylist: "加入歌单",
           removeFromPlaylist: "移出歌单",
           moveUp: "上移",
@@ -1356,6 +1357,7 @@ const messages = {
         menu: {
           favorite: "Favorite",
           unfavorite: "Remove favorite",
+          playNext: "Play next",
           addToPlaylist: "Add to playlist",
           removeFromPlaylist: "Remove from playlist",
           moveUp: "Move up",

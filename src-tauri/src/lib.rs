@@ -343,6 +343,7 @@ pub fn run() {
             #[cfg(any(desktop, target_os = "android"))]
             playback::commands_context::playback_set_queue,
             playback::commands_context::playback_reorder,
+            playback::commands_context::playback_play_next,
             #[cfg(any(desktop, target_os = "android"))]
             playback::commands_context::playback_select,
             #[cfg(any(desktop, target_os = "android"))]
