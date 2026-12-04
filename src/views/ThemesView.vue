@@ -99,7 +99,7 @@ function modeLabel(manifest: ThemeManifest): string {
       <div class="grid gap-5">
         <div class="flex items-center justify-between gap-4">
           <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("theme.label") }}</span>
-          <div class="inline-flex border border-line">
+          <div class="ak-segment inline-flex border border-line">
             <button type="button" class="flex h-9 items-center gap-2 px-3 text-[13px] font-semibold uppercase tracking-[0.2em]" :class="theme.mode === 'light' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme.mode = 'light'"><Sun :size="14" />{{ t("theme.light") }}</button>
             <button type="button" class="flex h-9 items-center gap-2 border-l border-line px-3 text-[13px] font-semibold uppercase tracking-[0.2em]" :class="theme.mode === 'dark' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme.mode = 'dark'"><Moon :size="14" />{{ t("theme.dark") }}</button>
           </div>
@@ -107,7 +107,7 @@ function modeLabel(manifest: ThemeManifest): string {
         <div class="flex items-center justify-between gap-4">
           <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("accent.label") }}</span>
           <div class="flex items-center gap-2">
-            <button v-for="item in accents" :key="item.id" type="button" class="h-5 w-5 border-2 transition-transform hover:scale-110" :style="{ backgroundColor: item.swatch, borderColor: theme.accent === item.id ? 'var(--fg)' : 'transparent' }" :title="t(item.key)" @click="theme.accent = item.id"></button>
+            <button v-for="item in accents" :key="item.id" type="button" class="ak-swatch h-5 w-5 border-2 transition-transform hover:scale-110" :style="{ backgroundColor: item.swatch, borderColor: theme.accent === item.id ? 'var(--fg)' : 'transparent' }" :title="t(item.key)" @click="theme.accent = item.id"></button>
           </div>
         </div>
       </div>

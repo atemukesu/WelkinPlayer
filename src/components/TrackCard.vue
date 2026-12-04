@@ -52,7 +52,7 @@ function openMenu(event: MouseEvent) {
       <button v-if="removable && !selectable" type="button" class="absolute right-0 top-0 grid h-8 w-8 place-items-center bg-danger text-media opacity-0 transition-opacity group-hover:opacity-100" :title="t('library.playlists.removeTrack')" @click.stop="emit('remove', track)">
         <Trash2 :size="15" />
       </button>
-      <span v-if="selectable" class="absolute left-2 top-2 grid h-7 w-7 place-items-center border-2 transition-colors" :class="selected ? 'border-accent bg-accent text-accent-fg' : 'border-media/80 bg-media-shadow/30 text-transparent'"><Check :size="15" :stroke-width="3" /></span>
+      <span v-if="selectable" class="ak-checkbox absolute left-2 top-2 grid h-7 w-7 place-items-center border-2 transition-colors" :class="selected ? 'border-accent bg-accent text-accent-fg' : 'border-media/80 bg-media-shadow/30 text-transparent'"><Check :size="15" :stroke-width="3" /></span>
       <span v-if="active && playing && !selectable" class="absolute left-2 top-2 grid h-6 w-6 place-items-center bg-accent text-accent-fg"><span class="ak-eq"><i></i><i></i><i></i></span></span>
     </div>
     <div class="mt-3 flex min-w-0 items-center gap-1.5"><p class="truncate text-sm font-semibold tracking-wide" :class="active ? 'text-accent' : ''">{{ track.title }}</p><CloudOff v-if="unavailable" :size="14" class="shrink-0 text-dim" :aria-label="t('library.unavailable')" /><CacheBadge v-else :cache-key="trackKey(track)" /><DuplicateBadge :track="track" /></div>

@@ -56,7 +56,7 @@ function isClassificationActive(id: View): boolean {
 </script>
 
 <template>
-  <header v-if="placement === 'header'" class="flex h-[calc(3.5rem_+_env(safe-area-inset-top))] items-center justify-between border-b border-line bg-surface px-3 pt-[env(safe-area-inset-top)] md:hidden">
+  <header v-if="placement === 'header'" class="app-nav-header flex h-[calc(3.5rem_+_env(safe-area-inset-top))] items-center justify-between border-b border-line bg-surface px-3 pt-[env(safe-area-inset-top)] md:hidden">
     <span class="flex min-w-0 items-center gap-2"><button type="button" class="grid h-9 w-9 shrink-0 place-items-center text-muted transition-colors hover:text-fg" :aria-label="t('nav.menu')" @click="openMobileDrawer"><Menu :size="20" :stroke-width="1.8" /></button><span class="flex items-center gap-2 text-sm font-black uppercase tracking-[0.25em]"><span class="h-3 w-3 shrink-0 bg-accent"></span>Welkin</span></span>
     <span class="flex items-center gap-3"><span class="grid place-items-center text-dim" :title="networkLabel"><WifiOff v-if="!network.available" :size="16" :stroke-width="1.8" /><Wifi v-else-if="!network.metered" :size="16" :stroke-width="1.8" /><Signal v-else :size="16" :stroke-width="1.8" /></span><button type="button" class="bg-accent px-2 py-1 text-xs font-bold uppercase leading-none tracking-[0.2em] text-accent-fg transition-opacity hover:opacity-80" @click="emit('navigate', 'sponsor')">{{ editionLabel }}</button></span>
   </header>

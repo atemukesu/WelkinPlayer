@@ -247,7 +247,7 @@ onBeforeUnmount(() => {
           <div class="grid gap-5">
             <div class="flex items-center justify-between gap-4">
               <span class="text-[13px] font-semibold text-dim">{{ t("theme.label") }}</span>
-              <div class="inline-flex border border-line">
+              <div class="ak-segment inline-flex border border-line">
                 <button type="button" class="h-9 px-4 text-[13px] font-semibold" :class="theme === 'light' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme = 'light'">{{ t("theme.light") }}</button>
                 <button type="button" class="h-9 border-l border-line px-4 text-[13px] font-semibold" :class="theme === 'dark' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme = 'dark'">{{ t("theme.dark") }}</button>
               </div>
@@ -255,7 +255,7 @@ onBeforeUnmount(() => {
             <div class="flex items-center justify-between gap-4">
               <span class="text-[13px] font-semibold text-dim">{{ t("accent.label") }}</span>
               <div class="flex items-center gap-2">
-                <button v-for="item in accents" :key="item.id" type="button" class="h-6 w-6 border-2 transition-transform hover:scale-110" :style="{ backgroundColor: item.swatch, borderColor: accent === item.id ? 'var(--fg)' : 'transparent' }" :title="t(item.key)" @click="accent = item.id"></button>
+                <button v-for="item in accents" :key="item.id" type="button" class="ak-swatch h-6 w-6 border-2 transition-transform hover:scale-110" :style="{ backgroundColor: item.swatch, borderColor: accent === item.id ? 'var(--fg)' : 'transparent' }" :title="t(item.key)" @click="accent = item.id"></button>
               </div>
             </div>
           </div>

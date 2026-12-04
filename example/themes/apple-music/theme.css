@@ -93,21 +93,58 @@ html[data-theme="apple-music"] :is(
   clip-path: none;
 }
 
-/* Inputs and select triggers. */
+/* Inputs and select triggers. Checkboxes/radios are handled separately so the
+ * switch track can keep its own pill radius. */
 html[data-theme="apple-music"] :is(
-    input:not([type="range"]),
+    input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
     select,
     .layered-select__trigger
   ) {
   border-radius: 10px;
 }
 
+/* Bordered label wrappers around search inputs. */
+html[data-theme="apple-music"] label[class*="border"] {
+  border-radius: 10px;
+}
+
+/* Segmented controls (light/dark, language, view mode, ...). */
+html[data-theme="apple-music"] .ak-segment {
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+/* Checkboxes and switches: Apple uses rounded squares and pill switches. */
+html[data-theme="apple-music"] :is(.ak-check, .ak-checkbox) {
+  border-radius: 5px;
+}
+
+html[data-theme="apple-music"] .ak-switch {
+  border-radius: 999px;
+}
+
+html[data-theme="apple-music"] .ak-switch::before {
+  border-radius: 50%;
+}
+
+/* Accent swatches become circles. */
+html[data-theme="apple-music"] .ak-swatch {
+  border-radius: 999px;
+}
+
+/* Status dots and the small heading markers lose their hard corners. */
+html[data-theme="apple-music"] :is(.h-2.w-2, .h-3.w-1) {
+  border-radius: 999px;
+}
+
 html[data-theme="apple-music"] nav button {
   border-radius: 10px;
 }
 
-/* Frosted navigation, like the macOS Music sidebar. */
-html[data-theme="apple-music"] :is(header, .sidebar-shell) {
+/* Frosted app chrome only. Scoping this to the navigation header and sidebar
+ * keeps page-level title headers on the plain themed background instead of
+ * painting an extra translucent surface band behind every heading. */
+html[data-theme="apple-music"] :is(.app-nav-header, .sidebar-shell) {
   background: color-mix(in srgb, var(--surface) 84%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);

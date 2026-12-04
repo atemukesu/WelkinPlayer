@@ -173,7 +173,7 @@ function removePlaylist() {
 
       <div class="min-w-0">
         <h2 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("playlistEditor.cover") }}</h2>
-        <div class="mt-3 inline-flex border border-line">
+        <div class="mt-3 ak-segment inline-flex border border-line">
           <button type="button" class="flex h-9 items-center gap-2 px-4 text-[12px] font-semibold uppercase tracking-[0.15em]" :class="mode === 'upload' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="mode = 'upload'"><ImagePlus :size="14" />{{ t("playlistEditor.upload") }}</button>
           <button type="button" class="flex h-9 items-center gap-2 border-l border-line px-4 text-[12px] font-semibold uppercase tracking-[0.15em]" :class="mode === 'icon' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="mode = 'icon'"><Music2 :size="14" />{{ t("playlistEditor.chooseIcon") }}</button>
         </div>
