@@ -1,0 +1,149 @@
+/*
+ * Apple Music-inspired theme for Welkin.
+ * Unofficial fan-made styling; not affiliated with Apple Inc.
+ *
+ * Every rule is scoped to html[data-theme="apple-music"] so switching to
+ * another theme removes all of these overrides.
+ */
+
+html[data-theme="apple-music"] {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+    "Helvetica Neue", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei",
+    system-ui, sans-serif;
+}
+
+html[data-theme="apple-music"] body {
+  letter-spacing: -0.01em;
+}
+
+/* Apple Music uses sentence case rather than tracked uppercase labels. */
+html[data-theme="apple-music"] button,
+html[data-theme="apple-music"] .uppercase {
+  text-transform: none;
+  letter-spacing: 0.005em;
+}
+
+html[data-theme="apple-music"] :is(h1, h2, h3) {
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+/* Rounded geometry instead of Welkin's angled corners. */
+html[data-theme="apple-music"] .ak-frame {
+  border-radius: 16px;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 55%, transparent);
+}
+
+html[data-theme="apple-music"] .ak-frame::before,
+html[data-theme="apple-music"] .ak-frame::after {
+  display: none;
+}
+
+html[data-theme="apple-music"] .ak-clip {
+  clip-path: none;
+  border-radius: 14px;
+}
+
+html[data-theme="apple-music"] .ak-clip-tr {
+  clip-path: none;
+  border-radius: 999px;
+}
+
+html[data-theme="apple-music"] .ak-select {
+  border-radius: 10px;
+}
+
+html[data-theme="apple-music"] .ak-select::before {
+  clip-path: none;
+  border-radius: 10px;
+}
+
+html[data-theme="apple-music"] .ak-select::after {
+  display: none;
+}
+
+/* Floating menus: rounded panels with a soft, system-style shadow. */
+html[data-theme="apple-music"] :is(
+    .layered-select__content,
+    .sort-menu__content,
+    .group-sort-menu__content,
+    .track-menu__content
+  ) {
+  clip-path: none;
+  border-radius: 14px;
+  background: var(--menu-bg);
+  box-shadow: 0 18px 44px color-mix(in srgb, var(--shadow) 85%, transparent);
+}
+
+html[data-theme="apple-music"] :is(
+    .layered-select__backdrop,
+    .sort-menu__backdrop,
+    .group-sort-menu__backdrop,
+    .track-menu__backdrop
+  ) {
+  display: none;
+}
+
+html[data-theme="apple-music"] :is(
+    .layered-select__option,
+    .sort-menu__item,
+    .group-sort-menu__item,
+    .track-menu__item--last
+  ) {
+  clip-path: none;
+}
+
+/* Inputs and select triggers. */
+html[data-theme="apple-music"] :is(
+    input:not([type="range"]),
+    select,
+    .layered-select__trigger
+  ) {
+  border-radius: 10px;
+}
+
+html[data-theme="apple-music"] nav button {
+  border-radius: 10px;
+}
+
+/* Frosted navigation, like the macOS Music sidebar. */
+html[data-theme="apple-music"] :is(header, .sidebar-shell) {
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+html[data-theme="apple-music"] .sidebar-brand > span {
+  border-radius: 10px;
+}
+
+/* Player bar: hairline instead of the default border, plus a soft drop shadow. */
+html[data-theme="apple-music"] footer {
+  border-top-color: transparent;
+  box-shadow: 0 -1px 0 var(--line),
+    0 -16px 40px color-mix(in srgb, var(--shadow) 28%, transparent);
+}
+
+/* Album art and thumbnails. */
+html[data-theme="apple-music"] img {
+  border-radius: 6px;
+}
+
+/* Scrollbars and selection. */
+html[data-theme="apple-music"] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html[data-theme="apple-music"] ::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+}
+
+html[data-theme="apple-music"] ::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+html[data-theme="apple-music"] :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
+  outline-offset: 2px;
+}

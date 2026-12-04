@@ -401,6 +401,8 @@ html[data-theme="midnight-ink"] .amll-page {
 5. 打开 **设置 → 外观 → 管理主题 → 安装主题包**，选择文件并确认安全提示。
 6. 在浅色和暗色模式下分别检查文字对比度、按钮、菜单、播放页与设置页。
 
+可参考完整示例：[`example/themes/apple-music/`](../example/themes/apple-music/)。打包脚本见 [`example/themes/package.py`](../example/themes/package.py)。
+
 ---
 
 ## 6. CSS 受控逃生口
@@ -696,4 +698,6 @@ theme.apply();                          // 手动重新应用
 
 - [README](../README.md)
 - [English README](../README.en.md)
+- [示例主题包：Apple Music](../example/themes/apple-music/)
+- [主题包打包脚本](../example/themes/package.py)
 - [许可证](../LICENSE)
