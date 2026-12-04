@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { Bug, Copy, ExternalLink, GitFork, HardDrive, Info, Mic2, Moon, Music2, Play, SlidersHorizontal, Sun, Users } from "@lucide/vue";
+import { Bug, Copy, ExternalLink, GitFork, HardDrive, Info, Mic2, Moon, Music2, Palette, Play, SlidersHorizontal, Sun, Users } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "../api";
@@ -28,7 +28,7 @@ import pkg from "../../package.json";
 
 const theme = defineModel<Theme>("theme", { required: true });
 const accent = defineModel<Accent>("accent", { required: true });
-const emit = defineEmits<{ sponsor: []; sources: []; friendlyError: [error: unknown] }>();
+const emit = defineEmits<{ sponsor: []; sources: []; themes: []; friendlyError: [error: unknown] }>();
 const { t, locale } = useI18n();
 const appVersion = pkg.version;
 /** Settings categories. Only the active panel is shown, so the page stays
@@ -330,7 +330,7 @@ button.text-dim:hover:not(:disabled) {
           <div><h2 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("settings.profile.title") }}</h2><p class="mt-2 text-sm text-muted">{{ t("settings.profile.desc") }}</p></div>
           <div class="grid gap-4">
             <label class="grid gap-2 text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("settings.profile.nickname") }}<input v-model="profile.profile.nickname" maxlength="32" class="h-10 border border-line bg-bg px-3 text-sm font-normal normal-case tracking-normal text-fg outline-none focus:border-accent" :placeholder="t('settings.profile.nicknamePlaceholder')" @change="profile.setNickname(profile.profile.nickname)" /></label>
-            <p v-if="license.isPro" class="text-[11px] font-semibold leading-relaxed text-amber-500">{{ t("settings.profile.nicknameWarning") }}</p>
+            <p v-if="license.isPro" class="text-[11px] font-semibold leading-relaxed text-warning">{{ t("settings.profile.nicknameWarning") }}</p>
             <p class="flex items-center gap-2 text-[11px] normal-case text-dim"><span class="h-2 w-2" :class="sources.hasCloudSync ? 'bg-accent' : 'bg-dim'"></span>{{ sources.hasCloudSync ? t("settings.profile.synced") : t("settings.profile.localOnly") }}</p>
           </div>
         </section>
@@ -349,6 +349,9 @@ button.text-dim:hover:not(:disabled) {
             <div class="flex items-center justify-between gap-4">
               <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("language.label") }}</span>
               <div class="inline-flex border border-line"><button v-for="(item, index) in localeOptions" :key="item.id" type="button" class="h-9 px-4 text-[13px] font-semibold uppercase tracking-[0.2em]" :class="[index ? 'border-l border-line' : '', locale === item.id ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg']" @click="locale = item.id">{{ t(item.labelKey) }}</button></div>
+            </div>
+            <div class="flex justify-end border-t border-line pt-4">
+              <button type="button" class="ak-clip-tr flex h-10 items-center gap-2 bg-accent px-5 text-[13px] font-bold uppercase tracking-[0.25em] text-accent-fg" @click="emit('themes')"><Palette :size="15" />{{ t("settings.appearance.themes") }}</button>
             </div>
           </div>
         </section>
@@ -400,7 +403,7 @@ button.text-dim:hover:not(:disabled) {
 
             <p class="text-[11px] leading-relaxed text-dim">{{ t("settings.cache.clearHint") }}</p>
             <div class="flex justify-end">
-              <button type="button" class="ak-clip-tr h-10 border border-rose-500/60 px-5 text-[13px] font-semibold uppercase tracking-[0.25em] text-rose-500 disabled:opacity-60" :disabled="clearingCache" @click="clearCache">{{ t(clearingCache ? "settings.cache.clearing" : "settings.cache.clear") }}</button>
+              <button type="button" class="ak-clip-tr h-10 border border-danger/60 px-5 text-[13px] font-semibold uppercase tracking-[0.25em] text-danger disabled:opacity-60" :disabled="clearingCache" @click="clearCache">{{ t(clearingCache ? "settings.cache.clearing" : "settings.cache.clear") }}</button>
             </div>
           </div>
         </section>
@@ -468,7 +471,7 @@ button.text-dim:hover:not(:disabled) {
               <button type="button" class="ak-clip-tr flex h-10 items-center justify-center border border-line px-5 text-[13px] font-semibold uppercase tracking-[0.25em] text-fg hover:border-accent hover:text-accent" @click="update.show()">{{ t("settings.update.view") }}</button>
             </div>
             <template v-else>
-              <p v-if="update.error" class="text-[12px] leading-relaxed text-rose-500">{{ update.error }}</p>
+              <p v-if="update.error" class="text-[12px] leading-relaxed text-danger">{{ update.error }}</p>
               <p v-else-if="update.checked" class="text-sm text-muted">{{ t("settings.update.latest") }}</p>
             </template>
             <div class="flex justify-end">

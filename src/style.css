@@ -21,22 +21,97 @@
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-fg: var(--success-fg);
+  --color-warning: var(--warning);
+  --color-warning-fg: var(--warning-fg);
+  --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
+  --color-info: var(--info);
+  --color-info-fg: var(--info-fg);
+  --color-scrim: var(--scrim);
+  --color-media: var(--media-fg);
+  --color-media-shadow: var(--media-shadow);
   --font-sans: "Noto Sans SC Variable", "Inter", "Segoe UI", "PingFang SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: var(--font-sans);
 }
 
+/* ---------------------------------------------------------------------------
+ * Design tokens
+ *
+ * Layering:
+ *   1. semantic tokens  — the only ones a theme pack may override
+ *   2. component tokens — derived from semantic tokens, never authored by packs
+ *   3. media tokens     — always readable over album art, independent of theme
+ *
+ * Components must consume tokens, not literal colours.
+ * ------------------------------------------------------------------------- */
 :root {
+  /* Semantic: surfaces */
   --bg: #e6e6e2;
   --surface: #f3f3ef;
   --elevated: #ffffff;
+
+  /* Semantic: text */
   --fg: #101216;
   --muted: #545a63;
   --dim: #8a8f97;
+
+  /* Semantic: borders and interaction */
   --line: rgba(0, 0, 0, 0.14);
   --line-strong: rgba(0, 0, 0, 0.34);
+  --hover: rgba(16, 18, 22, 0.06);
+  --active: rgba(16, 18, 22, 0.11);
+
+  /* Semantic: layering */
+  --scrim: rgba(0, 0, 0, 0.32);
+  --shadow: rgba(0, 0, 0, 0.18);
+
+  /* Semantic: accent (per-device user choice, not part of a theme pack) */
   --accent: #f0a500;
   --accent-fg: #101216;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+
+  /* Semantic: feedback */
+  --success: #16c79a;
+  --success-fg: #101216;
+  --warning: #f0a500;
+  --warning-fg: #101216;
+  --danger: #e63946;
+  --danger-fg: #ffffff;
+  --info: #3d7dff;
+  --info-fg: #ffffff;
+
+  /* Component: floating menus (selects, sort menus, context menus) */
+  --menu-bg: var(--elevated);
+  --menu-bg-alt: var(--surface);
+  --menu-fg: var(--fg);
+  --menu-line: var(--line);
+  --menu-hover: color-mix(in srgb, var(--fg) 14%, transparent);
+  --menu-offset: color-mix(in srgb, var(--fg) 22%, transparent);
+
+  /* Component: scrollbars */
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: var(--line-strong);
+  --scrollbar-thumb-hover: var(--accent);
+
+  /* Component: media / immersive player over album art */
+  --media-fg: #ffffff;
+  --media-muted: rgba(255, 255, 255, 0.72);
+  --media-dim: rgba(255, 255, 255, 0.55);
+  --media-line: rgba(255, 255, 255, 0.22);
+  --media-line-strong: rgba(255, 255, 255, 0.5);
+  --media-accent: #ffffff;
+  --media-accent-fg: #0b0c0f;
+  --media-accent-soft: rgba(255, 255, 255, 0.18);
+  --media-control-bg: #ffffff;
+  --media-control-border: rgba(0, 0, 0, 0.35);
+  --media-scrim: rgba(0, 0, 0, 0.3);
+  --media-shadow: #000000;
+
+  /* Non-colour stencil used by mask-image gradients. */
+  --mask-ink: #000000;
+
   color-scheme: light;
 }
 
@@ -49,6 +124,10 @@
   --dim: #616873;
   --line: rgba(255, 255, 255, 0.14);
   --line-strong: rgba(255, 255, 255, 0.32);
+  --hover: rgba(255, 255, 255, 0.07);
+  --active: rgba(255, 255, 255, 0.12);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --shadow: rgba(0, 0, 0, 0.5);
   --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
   color-scheme: dark;
 }
@@ -174,7 +253,7 @@ html[data-accent="blue"] {
 
   .ak-select,
   .ak-select * {
-    color: #fff !important;
+    color: var(--accent-fg) !important;
   }
 
   .ak-select::before,
@@ -186,8 +265,8 @@ html[data-accent="blue"] {
     background: var(--accent);
     pointer-events: none;
     clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-    -webkit-mask-image: linear-gradient(#000, #000);
-    mask-image: linear-gradient(#000, #000);
+    -webkit-mask-image: linear-gradient(var(--mask-ink), var(--mask-ink));
+    mask-image: linear-gradient(var(--mask-ink), var(--mask-ink));
     -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
   }
@@ -212,7 +291,7 @@ html[data-accent="blue"] {
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: color-mix(in srgb, var(--fg) 7%, transparent);
+    background: var(--hover);
     pointer-events: none;
     opacity: 0;
     clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
@@ -242,13 +321,13 @@ html[data-accent="blue"] {
   }
 
   .ak-toast--warning {
-    --toast-color: #f0a500;
-    --toast-fg: #101216;
+    --toast-color: var(--warning);
+    --toast-fg: var(--warning-fg);
   }
 
   .ak-toast--error {
-    --toast-color: #e63946;
-    --toast-fg: #ffffff;
+    --toast-color: var(--danger);
+    --toast-fg: var(--danger-fg);
   }
 
   .ak-toast::before,
@@ -260,8 +339,8 @@ html[data-accent="blue"] {
     background: var(--toast-color);
     pointer-events: none;
     clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-    -webkit-mask-image: linear-gradient(#000, #000);
-    mask-image: linear-gradient(#000, #000);
+    -webkit-mask-image: linear-gradient(var(--mask-ink), var(--mask-ink));
+    mask-image: linear-gradient(var(--mask-ink), var(--mask-ink));
     -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
     animation: ak-mask-h 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -522,15 +601,15 @@ html[data-accent="blue"] {
   }
 
   ::-webkit-scrollbar-track {
-    background: transparent;
+    background: var(--scrollbar-track);
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--line-strong);
+    background: var(--scrollbar-thumb);
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--accent);
+    background: var(--scrollbar-thumb-hover);
   }
 }
 

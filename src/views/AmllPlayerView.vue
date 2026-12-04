@@ -340,32 +340,32 @@ function onLyricSeek(timeMs: number) {
 <template>
   <div
     v-if="player.currentTrack"
-    class="amll-page fixed inset-0 z-50 flex flex-col overflow-hidden text-white"
+    class="amll-page fixed inset-0 z-50 flex flex-col overflow-hidden text-media"
     :class="{ 'is-open': visible }"
     @transitionend="onTransitionEnd"
     :style="{
       backgroundColor: player.currentTrack.color,
-      '--accent': '#ffffff',
-      '--accent-fg': '#0b0c0f',
-      '--accent-soft': 'rgba(255, 255, 255, 0.18)',
-      '--line': 'rgba(255, 255, 255, 0.22)',
-      '--line-strong': 'rgba(255, 255, 255, 0.5)',
-      '--fg': '#ffffff',
-      '--muted': 'rgba(255, 255, 255, 0.72)',
-      '--dim': 'rgba(255, 255, 255, 0.55)',
+      '--accent': 'var(--media-accent)',
+      '--accent-fg': 'var(--media-accent-fg)',
+      '--accent-soft': 'var(--media-accent-soft)',
+      '--line': 'var(--media-line)',
+      '--line-strong': 'var(--media-line-strong)',
+      '--fg': 'var(--media-fg)',
+      '--muted': 'var(--media-muted)',
+      '--dim': 'var(--media-dim)',
     }"
   >
     <div class="absolute inset-0">
       <AmllBackground :album="cover" :fps="30" :render-scale="0.5" @ready="onBackgroundReady" />
     </div>
-    <div class="pointer-events-none absolute inset-0 bg-black/30"></div>
-    <div class="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-black/40 to-transparent"></div>
-    <div class="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/60 to-transparent"></div>
+    <div class="pointer-events-none absolute inset-0 bg-media-shadow/30"></div>
+    <div class="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-media-shadow/40 to-transparent"></div>
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-media-shadow/60 to-transparent"></div>
 
     <header class="pointer-events-none absolute inset-x-0 top-[env(safe-area-inset-top)] z-20 h-16 px-4 md:hidden">
       <div class="flex h-full min-w-0 items-center gap-3">
         <span
-          class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-md text-sm font-black text-white/90"
+          class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-md text-sm font-black text-media/90"
           :style="{ backgroundColor: player.currentTrack.color }"
         >
           <img v-if="player.currentTrack.cover" :src="player.currentTrack.cover" alt="" decoding="async" class="h-full w-full object-cover" />
@@ -376,7 +376,7 @@ function onLyricSeek(timeMs: number) {
           <strong class="truncate text-sm font-semibold leading-tight">
             <span ref="mobileTitleEl" class="inline-block max-w-full truncate align-top">{{ player.currentTrack.title }}</span>
           </strong>
-          <span class="flex min-w-0 items-center gap-1.5 text-xs leading-tight text-white/70">
+          <span class="flex min-w-0 items-center gap-1.5 text-xs leading-tight text-media/70">
             <small v-if="player.currentTrack.artist" class="min-w-0 max-w-[55%] shrink-0 truncate">{{ player.currentTrack.artist }}</small>
             <TransitionInline ref="mobileTransition" class="min-w-0 flex-1 text-[11px]" />
           </span>
@@ -388,7 +388,7 @@ function onLyricSeek(timeMs: number) {
       <div class="flex items-center gap-4 transition-all duration-300 ease-out" :class="revealClass">
         <button
           type="button"
-          class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-white backdrop-blur transition hover:bg-white/20"
+          class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-media/10 text-media backdrop-blur transition hover:bg-media/20"
           :aria-label="t('controls.return')"
           @click="emit('navigate', returnView)"
         >
@@ -396,7 +396,7 @@ function onLyricSeek(timeMs: number) {
         </button>
         <button
           type="button"
-          class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-white backdrop-blur transition hover:bg-white/20"
+          class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-media/10 text-media backdrop-blur transition hover:bg-media/20"
           :title="fullscreenTitle"
           :aria-label="fullscreenTitle"
           :aria-pressed="isFullscreen"
@@ -414,8 +414,8 @@ function onLyricSeek(timeMs: number) {
         <div class="relative hidden w-full max-w-[420px] md:block">
           <div class="relative aspect-square w-full overflow-hidden rounded-2xl shadow-2xl shadow-black/40" :style="{ backgroundColor: player.currentTrack.color }">
             <img v-if="player.currentTrack.cover" :key="player.currentTrack.cover" :src="player.currentTrack.cover" alt="" decoding="async" class="player-art-in h-full w-full object-cover" />
-            <span v-else-if="coverPending(player.currentTrack)" class="grid h-full w-full place-items-center text-white/90"><LoaderCircle :size="44" :stroke-width="1.8" class="animate-spin" /></span>
-            <span v-else class="grid h-full w-full place-items-center text-8xl font-black text-white/90">{{ initial(player.currentTrack) }}</span>
+            <span v-else-if="coverPending(player.currentTrack)" class="grid h-full w-full place-items-center text-media/90"><LoaderCircle :size="44" :stroke-width="1.8" class="animate-spin" /></span>
+            <span v-else class="grid h-full w-full place-items-center text-8xl font-black text-media/90">{{ initial(player.currentTrack) }}</span>
             <img v-if="artTransition && outgoingArt?.cover" :src="outgoingArt.cover" alt="" decoding="async" class="player-art-out absolute inset-0 h-full w-full object-cover" />
           </div>
         </div>
@@ -423,7 +423,7 @@ function onLyricSeek(timeMs: number) {
           <h1 class="truncate text-2xl font-bold tracking-tight lg:text-3xl">
             <span ref="desktopTitleEl" class="inline-block max-w-full truncate align-top">{{ player.currentTrack.title }}</span>
           </h1>
-          <div class="mt-2 flex min-w-0 items-center gap-2 text-lg text-white/75">
+          <div class="mt-2 flex min-w-0 items-center gap-2 text-lg text-media/75">
             <p v-if="player.currentTrack.artist" class="min-w-0 max-w-[55%] shrink-0 truncate">{{ player.currentTrack.artist }}</p>
             <TransitionInline ref="desktopTransition" class="min-w-0 flex-1" />
           </div>
@@ -447,13 +447,13 @@ function onLyricSeek(timeMs: number) {
               @lostpointercapture="endSeek"
             />
           </div>
-          <div class="mt-1.5 flex items-center justify-between font-mono text-xs tabular-nums text-white/60">
+          <div class="mt-1.5 flex items-center justify-between font-mono text-xs tabular-nums text-media/60">
             <span>{{ player.elapsedTime }}</span>
             <span v-if="isHiRes" class="select-none text-[11px] tracking-wide">Hi-Res</span>
             <span v-else></span>
             <button
               type="button"
-              class="transition hover:text-white"
+              class="transition hover:text-media"
               :aria-pressed="showRemaining"
               @click="showRemaining = !showRemaining"
             >
@@ -462,28 +462,28 @@ function onLyricSeek(timeMs: number) {
             </button>
           </div>
           <div class="mt-4 flex items-center justify-between gap-3">
-            <button type="button" class="transition" :class="player.orderLocked ? 'text-white' : player.shuffle ? 'text-white' : 'text-white/50'" :title="shuffleTitle" :disabled="player.orderLocked" @click="player.toggleShuffle()">
+            <button type="button" class="transition" :class="player.orderLocked ? 'text-media' : player.shuffle ? 'text-media' : 'text-media/50'" :title="shuffleTitle" :disabled="player.orderLocked" @click="player.toggleShuffle()">
               <Sparkles v-if="player.orderLocked" :size="20" :stroke-width="2" />
               <Shuffle v-else :size="20" :stroke-width="2" />
             </button>
             <div class="flex items-center gap-3 sm:gap-5">
-              <button type="button" class="grid h-12 w-12 place-items-center rounded-full text-white transition hover:scale-105 hover:bg-white/15 active:scale-95" @click="player.previous()">
+              <button type="button" class="grid h-12 w-12 place-items-center rounded-full text-media transition hover:scale-105 hover:bg-media/15 active:scale-95" @click="player.previous()">
                 <SkipBack :size="26" :stroke-width="2" fill="currentColor" />
               </button>
               <button
                 type="button"
-                class="grid h-14 w-14 scale-110 place-items-center rounded-full text-white transition hover:scale-[1.16] hover:bg-white/15 active:scale-95"
+                class="grid h-14 w-14 scale-110 place-items-center rounded-full text-media transition hover:scale-[1.16] hover:bg-media/15 active:scale-95"
                 :aria-label="player.isPlaying ? t('controls.pause') : t('controls.play')"
                 @click="player.togglePlayback()"
               >
                 <Pause v-if="player.isPlaying" :size="24" :stroke-width="1.5" fill="currentColor" />
                 <Play v-else :size="24" :stroke-width="1.5" fill="currentColor" class="translate-x-[1px]" />
               </button>
-              <button type="button" class="grid h-12 w-12 place-items-center rounded-full text-white transition hover:scale-105 hover:bg-white/15 active:scale-95" @click="player.next()">
+              <button type="button" class="grid h-12 w-12 place-items-center rounded-full text-media transition hover:scale-105 hover:bg-media/15 active:scale-95" @click="player.next()">
                 <SkipForward :size="26" :stroke-width="2" fill="currentColor" />
               </button>
             </div>
-            <button type="button" class="transition" :class="player.repeat !== 'off' ? 'text-white' : 'text-white/50'" :title="repeatTitle" @click="player.cycleRepeat()">
+            <button type="button" class="transition" :class="player.repeat !== 'off' ? 'text-media' : 'text-media/50'" :title="repeatTitle" @click="player.cycleRepeat()">
               <Repeat1 v-if="player.repeat === 'one'" :size="20" :stroke-width="2" />
               <Repeat v-else :size="20" :stroke-width="2" />
             </button>
@@ -493,7 +493,7 @@ function onLyricSeek(timeMs: number) {
       </div>
 
       <div class="order-1 flex min-h-0 flex-1 flex-col justify-center pt-16 md:order-none md:pt-0">
-        <p v-if="lyrics.status === 'loading'" class="text-center text-white/70">{{ t("lyrics.loading") }}</p>
+        <p v-if="lyrics.status === 'loading'" class="text-center text-media/70">{{ t("lyrics.loading") }}</p>
         <div v-else-if="lyrics.hasLyrics" class="relative min-h-0 flex-1">
           <AmllLyrics
             :lines="amllLines"
@@ -504,16 +504,16 @@ function onLyricSeek(timeMs: number) {
             :font-weight="lyrics.amll.fontWeight"
             :font-families="lyrics.amll.fontFamilies"
             :translation-size="lyrics.amll.translationSize"
-            color="#ffffff"
+            color="var(--media-fg)"
             blend="plus-lighter"
             :align-position="0.35"
             @seek="onLyricSeek"
           />
         </div>
-        <p v-else-if="!lyrics.suppressed" class="text-center text-white/70">{{ t("lyrics.empty") }}</p>
+        <p v-else-if="!lyrics.suppressed" class="text-center text-media/70">{{ t("lyrics.empty") }}</p>
       </div>
     </div>
-    <RealtimeWaveform fit class="pointer-events-none relative z-30 shrink-0 text-white md:absolute md:inset-x-0 md:bottom-0" />
+    <RealtimeWaveform fit class="pointer-events-none relative z-30 shrink-0 text-media md:absolute md:inset-x-0 md:bottom-0" />
   </div>
 </template>
 
@@ -573,16 +573,16 @@ function onLyricSeek(timeMs: number) {
   width: 14px;
   height: 14px;
   border-radius: 9999px;
-  background: #fff;
-  border-color: rgba(0, 0, 0, 0.35);
+  background: var(--media-control-bg);
+  border-color: var(--media-control-border);
 }
 
 .amll-page :deep(.ak-slider::-moz-range-thumb) {
   width: 14px;
   height: 14px;
   border-radius: 9999px;
-  background: #fff;
-  border-color: rgba(0, 0, 0, 0.35);
+  background: var(--media-control-bg);
+  border-color: var(--media-control-border);
 }
 
 /* Covers simply cross-fade on a track change; the title has its own flight. */

@@ -13,7 +13,7 @@ const track = computed(() => props.playlist.coverTrack ? player.tracks.find((ite
 const src = computed(() => props.overrideSrc ?? profile.playlistCoverUrl(props.playlist));
 const hasImage = computed(() => !!src.value || !!track.value?.cover);
 const background = computed(() => track.value?.color ?? "var(--accent)");
-const foreground = computed(() => track.value ? "text-white/90" : "text-accent-fg");
+const foreground = computed(() => track.value ? "text-media/90" : "text-accent-fg");
 </script>
 
 <template>

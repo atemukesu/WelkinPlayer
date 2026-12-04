@@ -78,7 +78,7 @@ async function confirm() {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" @pointerdown.self="emit('cancel')">
+  <div class="fixed inset-0 z-[80] grid place-items-center bg-media-shadow/70 p-4" @pointerdown.self="emit('cancel')">
     <div class="ak-frame w-full max-w-sm border border-line bg-surface p-5">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("playlistEditor.cropTitle") }}</h3>
@@ -88,7 +88,7 @@ async function confirm() {
 
       <div class="mt-4 flex justify-center">
         <div
-          class="relative touch-none select-none overflow-hidden border border-line bg-black"
+          class="relative touch-none select-none overflow-hidden border border-line bg-media-shadow"
           :style="{ width: `${SIZE}px`, height: `${SIZE}px` }"
           @pointerdown="onDown"
           @pointermove="onMove"
@@ -102,7 +102,7 @@ async function confirm() {
             class="absolute left-1/2 top-1/2 max-w-none"
             :style="{ width: `${displayW}px`, height: `${displayH}px`, transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))` }"
           />
-          <span class="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/30"></span>
+          <span class="pointer-events-none absolute inset-0 ring-1 ring-inset ring-media/30"></span>
         </div>
       </div>
 

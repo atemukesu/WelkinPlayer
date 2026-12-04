@@ -127,7 +127,7 @@ function onClose() {
 </script>
 
 <template>
-  <div v-if="open" class="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4 overflow-hidden" @pointerdown.self="onClose">
+  <div v-if="open" class="fixed inset-0 z-[70] grid place-items-center bg-media-shadow/70 p-4 overflow-hidden" @pointerdown.self="onClose">
     <div class="ak-frame w-full max-w-lg max-h-[85vh] flex flex-col border border-line bg-surface p-5 overflow-hidden">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("trackEditor.searchCover") }}</h3>
@@ -155,7 +155,7 @@ function onClose() {
             :class="{ 'border-accent bg-accent/5': selectedId === song.id }"
             @click="pickSong(song)"
           >
-            <span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden border border-line bg-bg text-lg font-black text-white/90" :style="{ backgroundColor: '#4c72a6' }">
+            <span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden border border-line bg-bg text-lg font-black text-media/90" :style="{ backgroundColor: 'var(--accent)' }">
               <img v-if="song.coverUrl" :src="song.coverUrl" alt="" class="h-full w-full object-cover" @error="coverUrls[song.id] = null" />
               <template v-if="!song.coverUrl || coverUrls[song.id] === null">{{ song.title.charAt(0) }}</template>
             </span>

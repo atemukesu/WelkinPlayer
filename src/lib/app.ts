@@ -6,9 +6,12 @@
 import type { Component } from "vue";
 import { CircleCheck, Disc3, HardDrive, HardDriveDownload, Heart, LayoutGrid, Library, ListMusic, Mic2, Settings2 } from "@lucide/vue";
 
-export type View = "library" | "tracks" | "favorites" | "stats" | "categories" | "artists" | "albums" | "sources" | "source-browser" | "source-config" | "playlists" | "playlist-new" | "lyrics-edit" | "track-edit" | "track-info" | "downloading" | "downloaded" | "settings" | "sponsor" | "player";
-export type Theme = "light" | "dark";
-export type Accent = "amber" | "orange" | "cyan" | "red" | "green" | "blue";
+export type View = "library" | "tracks" | "favorites" | "stats" | "categories" | "artists" | "albums" | "sources" | "source-browser" | "source-config" | "playlists" | "playlist-new" | "lyrics-edit" | "track-edit" | "track-info" | "downloading" | "downloaded" | "settings" | "themes" | "sponsor" | "player";
+
+// The appearance model lives in `lib/theme.ts`; re-export it here so existing
+// navigation/settings imports keep working.
+export { accents } from "./theme";
+export type { Accent, Theme } from "./theme";
 
 export interface NavItem {
   id: View;
@@ -44,13 +47,4 @@ export const classificationNavItems: NavItem[] = [
 export const downloadNavItems: NavItem[] = [
   { id: "downloading", labelKey: "nav.downloading", index: "D", icon: HardDriveDownload },
   { id: "downloaded", labelKey: "nav.downloaded", index: "C", icon: CircleCheck },
-];
-
-export const accents: { id: Accent; key: string; swatch: string }[] = [
-  { id: "amber", key: "accent.amber", swatch: "#f0a500" },
-  { id: "orange", key: "accent.orange", swatch: "#ff6a00" },
-  { id: "cyan", key: "accent.cyan", swatch: "#00b8d4" },
-  { id: "red", key: "accent.red", swatch: "#e63946" },
-  { id: "green", key: "accent.green", swatch: "#16c79a" },
-  { id: "blue", key: "accent.blue", swatch: "#3d7dff" },
 ];

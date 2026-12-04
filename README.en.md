@@ -27,7 +27,7 @@ A cross-platform music player built with [Tauri 3](https://v3.tauri.app/). It re
 - **Rust playback engine**: Symphonia decoding and cpal output (WASAPI / CoreAudio / ALSA on desktop, Oboe / AAudio on Android); WebDAV streams play as they download with accurate seeking, prefetching based on network state, with manual caching.
 - **Cross-device sync**: Nickname, playlists, favorites and playback progress sync to the chosen source.
 - **Library management**: Read and edit metadata/cover art; playback statistics and rankings.
-- **Themes**: Light/dark and multiple accent colors.
+- **Themes**: Light/dark, multiple accent colors, and installable JSON / ZIP theme packs with optional custom CSS. See the [theme system & theme pack guide](docs/theming.md) (Chinese).
 
 ## Tech stack
 
@@ -40,6 +40,10 @@ A cross-platform music player built with [Tauri 3](https://v3.tauri.app/). It re
 | Styling | Tailwind CSS 4 |
 | Lyrics rendering | [@applemusic-like-lyrics](https://github.com/amll-dev/applemusic-like-lyrics) |
 | Updates | tauri-plugin-updater (desktop) |
+
+## Documentation
+
+- [Theme system & theme pack guide](docs/theming.md) (Chinese): token architecture, manifest format, ZIP layout, CSS escape hatch and security notes.
 
 ## Requirements
 
@@ -86,6 +90,7 @@ pnpm tauri android build --apk # Android APK
 │  ├─ gen/android/      # Android project
 │  └─ tauri.conf.json   # App config (version, updater, ...)
 ├─ scripts/             # Build helper scripts
+├─ docs/                # Documentation (theme pack spec, ...)
 └─ .github/workflows/   # CI (release pipeline)
 ```
 
@@ -108,8 +113,9 @@ pnpm tauri android build --apk # Android APK
 
 #### Extension system
 
-- [ ] Install theme packs from .zip
-- [ ] Theme packs: structure definition, parsing and dev-mode hot reload
+- [x] Install theme packs from .zip
+- [x] Theme packs: structure definition & parsing
+- [ ] Theme packs: dev-mode hot reload
 - [ ] Install .js audio source plugins
 - [ ] Source plugins: js parsing
 - [ ] Source plugins: sparse index support

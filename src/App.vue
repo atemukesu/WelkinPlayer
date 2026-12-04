@@ -13,8 +13,7 @@ import { initAudio, resumeAt, cancelResumeExcept } from "./lib/audio";
 import { initEqualizer } from "./lib/equalizer";
 import { initEffects } from "./lib/effects";
 import { initLimiter } from "./lib/limiter";
-import { accents } from "./lib/app";
-import type { Accent, Theme, View } from "./lib/app";
+import type { View } from "./lib/app";
 import { albumKey, primaryArtist } from "./lib/grouping";
 import { trackKey } from "./lib/sources";
 import { flushReadings, loadReadings } from "./lib/readings";
@@ -53,6 +52,7 @@ import { useCacheStore } from "./stores/cache";
 import { useLicenseStore } from "./stores/license";
 import { useWindowBehaviorStore } from "./stores/windowBehavior";
 import { useUpdateStore } from "./stores/update";
+import { useThemeStore } from "./stores/theme";
 import AppNavigation from "./components/AppNavigation.vue";
 import QueuePanel from "./components/QueuePanel.vue";
 import PlayerBar from "./components/PlayerBar.vue";
@@ -82,6 +82,7 @@ import LyricsEditorView from "./views/LyricsEditorView.vue";
 import TrackEditorView from "./views/TrackEditorView.vue";
 import TrackInfoView from "./views/TrackInfoView.vue";
 import SourceConfigView from "./views/SourceConfigView.vue";
+import ThemesView from "./views/ThemesView.vue";
 
 const AmllPlayerView = defineAsyncComponent(() => import("./views/AmllPlayerView.vue"));
 
@@ -98,13 +99,12 @@ const cache = useCacheStore();
 const license = useLicenseStore();
 const windowBehavior = useWindowBehaviorStore();
 const update = useUpdateStore();
+const appearance = useThemeStore();
 const { loadingLibrary, refreshing, friendlyError, loadCachedLibrary, loadRemoteLibrary, refreshLibrary, downloadTrackMetadata } = useLibrary();
 const view = ref<View>(getViewFromHash());
 /** Views that sit on top of the current page as overlays and must not replace `baseView`. */
 const OVERLAY_VIEWS: ReadonlySet<View> = new Set(["player", "track-info", "lyrics-edit", "track-edit", "sponsor"]);
 const baseView = ref<View>(OVERLAY_VIEWS.has(view.value) ? "library" : view.value);
-const theme = ref<Theme>(localStorage.getItem("welkin-theme") === "dark" ? "dark" : "light");
-const accent = ref<Accent>(readAccent());
 const sidebarCollapsed = ref(localStorage.getItem("welkin-sidebar-collapsed") === "1");
 const downloadingTrackId = ref<number | null>(null);
 const booted = ref(false);
@@ -155,7 +155,6 @@ watch(() => sources.revision, () => {
   window.clearTimeout(sourceReloadTimer);
   sourceReloadTimer = window.setTimeout(() => void loadRemoteLibrary({ silent: true }), 400);
 });
-watchEffect(() => { document.documentElement.classList.toggle("dark", theme.value === "dark"); document.documentElement.dataset.accent = accent.value; localStorage.setItem("welkin-theme", theme.value); localStorage.setItem("welkin-accent", accent.value); });
 watchEffect(() => { document.documentElement.lang = locale.value; localStorage.setItem("welkin-locale", locale.value); });
 
 /** Minimum time (ms) the inline splash stays visible so its reveal can play and a fast boot doesn't flash it. */
@@ -303,8 +302,11 @@ watch([() => player.queue, () => player.queueIndex], () => {
   playback.recordQueue(player.queueKeys(), player.queueIndex);
 });
 
-function readAccent(): Accent { const value = localStorage.getItem("welkin-accent"); return (accents.some((item) => item.id === value) ? value : "amber") as Accent; }
-function getViewFromHash(): View { const route = window.location.hash.slice(1); return route === "settings" || route === "sponsor" || route === "player" || route === "tracks" || route === "favorites" || route === "stats" || route === "categories" || route === "artists" || route === "albums" || route === "sources" || route === "source-config" || route === "source-browser" || route === "playlists" || route === "playlist-new" || route === "lyrics-edit" || route === "track-edit" || route === "track-info" || route === "downloading" || route === "downloaded" ? route : "library"; }
+function getViewFromHash(): View { const route = window.location.hash.slice(1); return route === "settings" || route === "themes" || route === "sponsor" || route === "player" || route === "tracks" || route === "favorites" || route === "stats" || route === "categories" || route === "artists" || route === "albums" || route === "sources" || route === "source-config" || route === "source-browser" || route === "playlists" || route === "playlist-new" || route === "lyrics-edit" || route === "track-edit" || route === "track-info" || route === "downloading" || route === "downloaded" ? route : "library"; }
+/** Remember which page opened the theme manager so Back returns there. */
+const themeReturnView = ref<View>("settings");
+function openThemeView(from?: View) { const current = from ?? baseView.value; themeReturnView.value = current === "themes" ? "settings" : current; setView("themes"); }
+function closeThemeView() { setView(themeReturnView.value); }
 function setView(nextView: View) { view.value = nextView; window.location.hash = nextView === "library" ? "" : nextView; }
 function clearCollectionFilters() { playlistFilter.value = null; artistFilter.value = null; albumFilter.value = null; sourceFilter.value = null; }
 function navigate(nextView: View) { clearCollectionFilters(); setView(nextView); }
@@ -428,7 +430,7 @@ listen<TransitionStatus>("playback:transition", (event) => {
   <Transition name="info"><LyricsEditorView v-if="view === 'lyrics-edit' && editingLyricsTrack" :path="editingLyricsTrack.path ?? null" :source-id="editingLyricsTrack.sourceId" @back="closeOverlay" @friendly-error="showError" /></Transition>
   <Transition name="info"><TrackEditorView v-if="view === 'track-edit' && editingTrack" :path="editingTrack.path ?? null" :source-id="editingTrack.sourceId" @back="closeOverlay" @friendly-error="showError" /></Transition>
   <Transition name="info"><SponsorView v-if="view === 'sponsor'" @back="closeOverlay" /></Transition>
-  <SetupWizard v-if="booted && profile.firstRun" v-model:theme="theme" v-model:accent="accent" @finish="onWizardFinish" />
+  <SetupWizard v-if="booted && profile.firstRun" v-model:theme="appearance.mode" v-model:accent="appearance.accent" @finish="onWizardFinish" />
   <div class="flex h-screen flex-col overflow-hidden bg-bg text-fg" :class="booted ? '' : 'opacity-0'">
     <AppNavigation placement="header" :active-view="baseView" :active-playlist-id="playlistFilter" :active-artist="artistFilter" :active-album="albumFilter" :active-source="sourceFilter" @navigate="navigate" @create-playlist="createPlaylist" @open-playlist="openUserPlaylist" />
     <div class="relative flex min-h-0 flex-1">
@@ -448,7 +450,8 @@ listen<TransitionStatus>("playback:transition", (event) => {
           <DownloadingView v-else-if="baseView === 'downloading'" key="downloading" />
           <DownloadedView v-else-if="baseView === 'downloaded'" key="downloaded" @open-artist="openArtist" @open-album="openAlbum" />
           <PlaylistEditorView v-else-if="baseView === 'playlist-new'" key="playlist-new" :playlist-id="editingPlaylist" @done="onPlaylistSaved" @deleted="onPlaylistDeleted" @cancel="onPlaylistEditorCancel" />
-          <SettingsView v-else key="settings" v-model:theme="theme" v-model:accent="accent" @sponsor="navigate('sponsor')" @sources="openSourceConfig('settings')" @friendly-error="showError" />
+          <ThemesView v-else-if="baseView === 'themes'" key="themes" @back="closeThemeView" @friendly-error="showError" />
+          <SettingsView v-else key="settings" v-model:theme="appearance.mode" v-model:accent="appearance.accent" @themes="openThemeView('settings')" @sponsor="navigate('sponsor')" @sources="openSourceConfig('settings')" @friendly-error="showError" />
         </Transition>
       </main>
       <Transition name="queue-panel"><div v-if="showQueue" class="absolute inset-y-0 right-0 z-20 w-80 border-l border-line bg-surface"><QueuePanel @close="closeQueue" /></div></Transition>
@@ -457,7 +460,7 @@ listen<TransitionStatus>("playback:transition", (event) => {
     <AppNavigation placement="mobile" :active-view="baseView" :active-playlist-id="playlistFilter" :active-artist="artistFilter" :active-album="albumFilter" :active-source="sourceFilter" @navigate="navigate" @create-playlist="createPlaylist" @open-playlist="openUserPlaylist" />
     <ToastStack />
     <AudioQualityModal />
-    <SoundSettings />
+    <SoundSettings @themes="openThemeView()" />
     <MeteredPlaybackModal />
     <UpdateModal @friendly-error="showError" />
     <ProfileConflictDialog v-if="profile.conflict" :conflicts="profile.conflict.conflicts" :saving="profile.saving" @choose="profile.resolveConflict" />

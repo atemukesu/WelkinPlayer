@@ -42,10 +42,10 @@ function stateLabel(value: string | undefined): string {
 
 <template>
   <Teleport to="body">
-    <div class="fixed inset-0 z-[90] grid place-items-center bg-black/60 p-4 backdrop-blur-sm">
+    <div class="fixed inset-0 z-[90] grid place-items-center bg-media-shadow/60 p-4 backdrop-blur-sm">
       <div class="ak-frame w-full max-w-2xl border border-line bg-bg shadow-2xl">
         <header class="flex items-start gap-3 border-b border-line px-5 py-4">
-          <span class="mt-0.5 grid h-9 w-9 shrink-0 place-items-center border border-amber-500/50 text-amber-400"><AlertTriangle :size="18" /></span>
+          <span class="mt-0.5 grid h-9 w-9 shrink-0 place-items-center border border-warning/50 text-warning"><AlertTriangle :size="18" /></span>
           <div class="min-w-0">
             <h2 class="text-lg font-black tracking-tight">{{ t("profileSync.title") }}</h2>
             <p class="mt-1 text-xs leading-relaxed text-muted">{{ t("profileSync.description") }}</p>
@@ -65,7 +65,7 @@ function stateLabel(value: string | undefined): string {
         </div>
 
         <footer class="flex flex-col gap-2 border-t border-line px-5 py-4 sm:flex-row sm:justify-end">
-          <button type="button" class="ak-clip-tr h-11 border border-line px-5 text-[13px] font-semibold text-muted transition-colors hover:border-red-500/60 hover:text-red-400 disabled:opacity-50" :disabled="saving" @click="emit('choose', 'local')">{{ t("profileSync.keepLocal") }}</button>
+          <button type="button" class="ak-clip-tr h-11 border border-line px-5 text-[13px] font-semibold text-muted transition-colors hover:border-danger/60 hover:text-danger disabled:opacity-50" :disabled="saving" @click="emit('choose', 'local')">{{ t("profileSync.keepLocal") }}</button>
           <button type="button" class="ak-clip-tr h-11 bg-accent px-5 text-[13px] font-bold text-accent-fg transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50" :disabled="saving" @click="emit('choose', 'remote')">{{ t("profileSync.keepRemote") }}</button>
         </footer>
       </div>

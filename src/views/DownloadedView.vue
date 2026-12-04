@@ -138,7 +138,7 @@ async function removeSelected() {
               <div class="order-3 flex w-full items-center gap-3 @2xl:order-4 @2xl:w-auto">
                 <TrackSortMenu context="downloaded" />
                 <ViewModeToggle />
-                <button v-if="selectMode" type="button" class="ak-clip-tr flex h-10 shrink-0 items-center gap-2 border border-red-500/60 px-4 text-[13px] font-semibold text-red-500 transition-colors hover:bg-red-500/10 disabled:opacity-50" :disabled="selectedCount === 0" @click="removeSelected"><Trash2 :size="15" />{{ selectedCount ? t("downloads.removeSelectedCount", { count: selectedCount }) : t("downloads.removeSelected") }}</button>
+                <button v-if="selectMode" type="button" class="ak-clip-tr flex h-10 shrink-0 items-center gap-2 border border-danger/60 px-4 text-[13px] font-semibold text-danger transition-colors hover:bg-danger/10 disabled:opacity-50" :disabled="selectedCount === 0" @click="removeSelected"><Trash2 :size="15" />{{ selectedCount ? t("downloads.removeSelectedCount", { count: selectedCount }) : t("downloads.removeSelected") }}</button>
                 <button type="button" class="grid h-10 w-10 shrink-0 place-items-center border transition-colors" :class="selectMode ? 'border-accent bg-accent text-accent-fg' : 'border-line text-dim hover:border-accent hover:text-accent'" :title="t('library.selectMode')" @click="toggleSelectMode"><ListChecks :size="16" :stroke-width="2" /></button>
               </div>
             </div>

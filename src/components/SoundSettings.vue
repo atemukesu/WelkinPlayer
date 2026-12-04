@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { ChevronDown, RotateCcw, SlidersHorizontal, Activity, Waves, X } from "@lucide/vue";
+import { ChevronDown, Palette, RotateCcw, SlidersHorizontal, Activity, Waves, X } from "@lucide/vue";
 import Knob from "./Knob.vue";
 import LayeredSelect from "./LayeredSelect.vue";
 import VerticalFader from "./VerticalFader.vue";
@@ -17,6 +17,13 @@ import { DEFAULT_EFFECTS, commitEffects, fx, FX_LIMITS, resetEffects } from "../
 import type { FxKey } from "../lib/effects";
 
 const { t } = useI18n();
+const emit = defineEmits<{ themes: [] }>();
+
+/** Close the sound window before the theme manager takes over the page. */
+function openThemes() {
+  eq.eqWindowOpen.value = false;
+  emit("themes");
+}
 
 /** Category tabs inside the modal, mirroring the settings page's tab bar. */
 const tabItems = [
@@ -249,7 +256,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
     <Transition name="modal">
       <div
         v-if="eq.eqWindowOpen.value"
-        class="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-3 sm:p-4"
+        class="fixed inset-0 z-[80] grid place-items-center bg-scrim p-3 sm:p-4"
         role="dialog"
         aria-modal="true"
         :aria-label="t('soundSettings.title')"
@@ -260,14 +267,25 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
         >
           <div class="flex shrink-0 items-start justify-between gap-4 px-5 py-4">
             <h3 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("soundSettings.title") }}</h3>
-            <button
-              type="button"
-              class="grid h-8 w-8 place-items-center text-dim transition-colors hover:text-fg"
-              :aria-label="t('controls.close')"
-              @click="eq.eqWindowOpen.value = false"
-            >
-              <X :size="16" :stroke-width="1.8" />
-            </button>
+            <div class="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                class="flex h-8 items-center gap-1.5 border border-line px-2.5 text-[11px] font-semibold uppercase tracking-[0.15em] text-muted transition-colors hover:border-accent hover:text-fg"
+                :title="t('soundSettings.themes')"
+                @click="openThemes"
+              >
+                <Palette :size="14" :stroke-width="1.8" />
+                <span class="hidden sm:inline">{{ t("soundSettings.themes") }}</span>
+              </button>
+              <button
+                type="button"
+                class="grid h-8 w-8 place-items-center text-dim transition-colors hover:text-fg"
+                :aria-label="t('controls.close')"
+                @click="eq.eqWindowOpen.value = false"
+              >
+                <X :size="16" :stroke-width="1.8" />
+              </button>
+            </div>
           </div>
 
           <div ref="body" class="modal-body flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pb-4">

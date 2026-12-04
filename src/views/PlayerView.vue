@@ -683,7 +683,7 @@ watch(
     <header class="pointer-events-none absolute inset-x-0 top-[env(safe-area-inset-top)] z-20 h-16 px-4 md:hidden">
       <div class="flex h-full min-w-0 items-center gap-3">
         <span
-          class="ak-frame grid h-10 w-10 shrink-0 place-items-center overflow-hidden text-sm font-black text-white/90"
+          class="ak-frame grid h-10 w-10 shrink-0 place-items-center overflow-hidden text-sm font-black text-media/90"
           :style="{ backgroundColor: player.currentTrack.color }"
         >
           <img v-if="player.currentTrack.cover" :src="player.currentTrack.cover" alt="" decoding="async" class="h-full w-full object-cover" />
@@ -738,8 +738,8 @@ watch(
       <div class="amll-controls order-2 flex min-h-0 flex-col justify-end md:order-none md:justify-center" :data-collapsed="controlsVisible ? 'false' : 'true'">
         <div class="ak-frame relative mx-auto hidden aspect-square w-full max-w-[420px] overflow-hidden md:block" :style="{ backgroundColor: player.currentTrack.color }">
           <img v-if="player.currentTrack.cover" :key="player.currentTrack.cover" :src="player.currentTrack.cover" alt="" decoding="async" class="player-art-in h-full w-full object-cover" />
-          <span v-else-if="coverPending(player.currentTrack)" class="grid h-full w-full place-items-center text-white/90"><LoaderCircle :size="40" :stroke-width="1.8" class="animate-spin" /></span>
-          <span v-else-if="player.currentTrack.metaLoaded" class="grid h-full w-full place-items-center text-8xl font-black text-white/90">{{ initial(player.currentTrack) }}</span>
+          <span v-else-if="coverPending(player.currentTrack)" class="grid h-full w-full place-items-center text-media/90"><LoaderCircle :size="40" :stroke-width="1.8" class="animate-spin" /></span>
+          <span v-else-if="player.currentTrack.metaLoaded" class="grid h-full w-full place-items-center text-8xl font-black text-media/90">{{ initial(player.currentTrack) }}</span>
           <img v-if="artTransition && outgoingArt?.cover" :src="outgoingArt.cover" alt="" decoding="async" class="player-art-out absolute inset-0 h-full w-full object-cover" />
         </div>
         <div class="mx-auto mt-4 hidden w-full max-w-[420px] md:block">
@@ -852,8 +852,8 @@ watch(
   overscroll-behavior: contain;
   --lyric-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --lyric-duration: 800ms;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 5%, #000 95%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, var(--mask-ink) 5%, var(--mask-ink) 95%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, var(--mask-ink) 5%, var(--mask-ink) 95%, transparent 100%);
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
   -webkit-mask-size: 100% 100%;
@@ -861,13 +861,13 @@ watch(
 }
 
 .lyrics-scroll.lyric-at-top {
-  -webkit-mask-image: linear-gradient(to bottom, #000 95%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 95%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, var(--mask-ink) 95%, transparent 100%);
+  mask-image: linear-gradient(to bottom, var(--mask-ink) 95%, transparent 100%);
 }
 
 .lyrics-scroll.lyric-at-bottom {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 5%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 5%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, var(--mask-ink) 5%);
+  mask-image: linear-gradient(to bottom, transparent 0%, var(--mask-ink) 5%);
 }
 
 .lyrics-scroll.lyric-at-top.lyric-at-bottom {

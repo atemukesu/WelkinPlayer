@@ -52,11 +52,11 @@ const input = new Array<number>(HISTORY).fill(MIN_DB);
 const output = new Array<number>(HISTORY).fill(MIN_DB);
 
 let colors = {
-  accent: "#f0a500",
-  muted: "#9aa1ab",
-  dim: "#616873",
-  line: "rgba(128,128,128,0.22)",
-  fg: "#f3f4f6",
+  accent: "",
+  muted: "",
+  dim: "",
+  line: "",
+  fg: "",
 };
 let lastW = 0;
 let lastH = 0;

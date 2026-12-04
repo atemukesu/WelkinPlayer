@@ -129,7 +129,7 @@ watch(() => props.path, load, { immediate: true });
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="mx-auto w-full max-w-4xl px-6 py-8 lg:px-8">
           <header class="flex flex-col gap-5 border-b border-line pb-6 sm:flex-row sm:items-start sm:gap-6">
-            <span class="ak-frame grid h-28 w-28 shrink-0 place-items-center overflow-hidden border border-line text-4xl font-black text-white/90" :style="{ backgroundColor: track?.color ?? 'var(--color-accent)' }">
+            <span class="ak-frame grid h-28 w-28 shrink-0 place-items-center overflow-hidden border border-line text-4xl font-black text-media/90" :style="{ backgroundColor: track?.color ?? 'var(--color-accent)' }">
               <img v-if="coverUrl" :src="coverUrl" alt="" decoding="async" class="h-full w-full object-cover" />
               <LoaderCircle v-else-if="track && coverPending(track)" :size="28" :stroke-width="2" class="animate-spin" />
               <template v-else>{{ track ? initial(track) : "?" }}</template>

@@ -160,7 +160,7 @@ function onClose() {
 </script>
 
 <template>
-  <div v-if="open" class="fixed inset-0 z-[70] grid place-items-center overflow-hidden bg-black/70 p-4" @pointerdown.self="onClose">
+  <div v-if="open" class="fixed inset-0 z-[70] grid place-items-center overflow-hidden bg-media-shadow/70 p-4" @pointerdown.self="onClose">
     <div class="ak-frame flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden border border-line bg-surface p-5">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("lyricsEditor.searchTitle") }}</h3>
@@ -189,7 +189,7 @@ function onClose() {
             :disabled="fetching"
             @click="pick(hit)"
           >
-            <span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden border border-line bg-bg text-lg font-black text-white/90" :style="{ backgroundColor: 'var(--color-accent)' }">{{ hit.title.charAt(0) }}</span>
+            <span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden border border-line bg-bg text-lg font-black text-media/90" :style="{ backgroundColor: 'var(--color-accent)' }">{{ hit.title.charAt(0) }}</span>
             <span class="min-w-0">
               <span class="block break-all text-sm font-semibold">{{ hit.title }}</span>
               <span class="block break-all text-xs text-muted">{{ hit.artist }}<template v-if="hit.album"> · {{ hit.album }}</template></span>

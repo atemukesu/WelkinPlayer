@@ -163,12 +163,12 @@ onBeforeUnmount(() => {
   <Teleport to="body"><Transition name="track-menu-backdrop"><div v-if="visible" class="fixed inset-0 z-[60]" @pointerdown="close"></div></Transition><Transition name="track-menu-close" @after-leave="emit('close')"><div v-if="visible" class="track-menu fixed z-[61] w-56" ref="menuRef" :style="{ left: `${position.x}px`, top: `${position.y}px` }" role="menu"><span class="track-menu__backdrop track-menu__backdrop--gray" aria-hidden="true"></span><span class="track-menu__backdrop track-menu__backdrop--white" aria-hidden="true"></span>        <div class="track-menu__content">
           <div class="track-menu__header">
             <template v-if="isSelection"><p class="truncate text-xs font-semibold tracking-wide">{{ t("library.menu.selectedCount", { count: paths.length }) }}</p></template>
-            <template v-else><p class="truncate text-xs font-semibold tracking-wide">{{ track.title }}</p><p class="truncate text-[11px] text-black/60">{{ track.artist }}</p></template>
+            <template v-else><p class="truncate text-xs font-semibold tracking-wide">{{ track.title }}</p><p class="truncate text-[11px] text-dim">{{ track.artist }}</p></template>
           </div>
           <button v-if="paths.length && (!track.unavailable || allFavorite)" type="button" role="menuitem" class="track-menu__item" @click="toggleFavorite"><HeartOff v-if="isSelection ? allFavorite : favorite" :size="16" /><Heart v-else :size="16" />{{ (isSelection ? allFavorite : favorite) ? t("library.menu.unfavorite") : t("library.menu.favorite") }}</button>
           <button v-if="paths.length && !track.unavailable" type="button" role="menuitem" class="track-menu__item" @click="playNext"><ListStart :size="16" />{{ t("library.menu.playNext") }}</button>
           <button v-if="!track.unavailable" type="button" role="menuitem" class="track-menu__item" @click="showPlaylists = !showPlaylists"><ListPlus :size="16" /><span class="flex-1">{{ t("library.menu.addToPlaylist") }}</span><ChevronRight :size="14" class="transition-transform" :class="showPlaylists ? 'rotate-90' : ''" /></button>
-          <div v-if="showPlaylists" class="track-menu__submenu"><p v-if="profile.playlists.length === 0" class="px-3 py-2 text-[11px] text-black/50">{{ t("library.menu.noPlaylists") }}</p><button v-for="playlist in profile.playlists" :key="playlist.id" type="button" class="track-menu__subitem" @click="addToPlaylist(playlist.id)"><span class="truncate">{{ playlist.name }}</span><span class="ml-auto font-mono text-[10px] text-black/40">{{ playlist.tracks.length }}</span></button></div>
+          <div v-if="showPlaylists" class="track-menu__submenu"><p v-if="profile.playlists.length === 0" class="px-3 py-2 text-[11px] text-dim">{{ t("library.menu.noPlaylists") }}</p><button v-for="playlist in profile.playlists" :key="playlist.id" type="button" class="track-menu__subitem" @click="addToPlaylist(playlist.id)"><span class="truncate">{{ playlist.name }}</span><span class="ml-auto font-mono text-[10px] text-dim">{{ playlist.tracks.length }}</span></button></div>
           <button v-if="playlistId && !isSelection && canMoveUp" type="button" role="menuitem" class="track-menu__item" @click="moveTrack('up')"><ArrowUp :size="16" />{{ t("library.menu.moveUp") }}</button>
           <button v-if="playlistId && !isSelection && canMoveDown" type="button" role="menuitem" class="track-menu__item" @click="moveTrack('down')"><ArrowDown :size="16" />{{ t("library.menu.moveDown") }}</button>
           <button v-if="playlistId" type="button" role="menuitem" class="track-menu__item" @click="removeFromPlaylist"><ListX :size="16" />{{ t("library.menu.removeFromPlaylist") }}</button>
@@ -185,19 +185,19 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .track-menu { isolation: isolate; }
-.track-menu__backdrop { position: absolute; inset: 0; pointer-events: none; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); -webkit-mask-image: linear-gradient(#000, #000); mask-image: linear-gradient(#000, #000); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: ak-mask-h 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.track-menu__backdrop--gray { z-index: 0; background: #9ca3af; transform: translate(6px, 6px); animation-delay: 90ms; }
-.track-menu__backdrop--white { z-index: 1; background: #fff; }
-.track-menu__content { position: relative; z-index: 2; max-height: calc(100vh - 16px); overflow-y: auto; -webkit-mask-image: linear-gradient(#000, #000); mask-image: linear-gradient(#000, #000); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: ak-mask-h 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.track-menu__header { border-bottom: 1px solid #d1d5db; padding: 0.5rem 0.75rem; color: #000; }
-.track-menu__item { display: flex; width: 100%; align-items: center; gap: 0.625rem; padding: 0.65rem 0.75rem; color: #000; font-size: 0.75rem; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: 0.1em; transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.track-menu__item:hover:not(:disabled) { background: #d1d5db; color: #000; }
+.track-menu__backdrop { position: absolute; inset: 0; pointer-events: none; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); -webkit-mask-image: linear-gradient(var(--mask-ink), var(--mask-ink)); mask-image: linear-gradient(var(--mask-ink), var(--mask-ink)); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: ak-mask-h 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.track-menu__backdrop--gray { z-index: 0; background: var(--menu-offset); transform: translate(6px, 6px); animation-delay: 90ms; }
+.track-menu__backdrop--white { z-index: 1; background: var(--menu-bg); }
+.track-menu__content { position: relative; z-index: 2; max-height: calc(100vh - 16px); overflow-y: auto; -webkit-mask-image: linear-gradient(var(--mask-ink), var(--mask-ink)); mask-image: linear-gradient(var(--mask-ink), var(--mask-ink)); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: ak-mask-h 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.track-menu__header { border-bottom: 1px solid var(--menu-line); padding: 0.5rem 0.75rem; color: var(--menu-fg); }
+.track-menu__item { display: flex; width: 100%; align-items: center; gap: 0.625rem; padding: 0.65rem 0.75rem; color: var(--menu-fg); font-size: 0.75rem; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: 0.1em; transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.track-menu__item:hover:not(:disabled) { background: var(--menu-hover); color: var(--menu-fg); }
 .track-menu__item:disabled { cursor: progress; opacity: 0.5; }
 .track-menu__item--last { clip-path: polygon(0 0, 100% 0, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
-.track-menu__divider { margin: 0.25rem 0; border-top: 1px solid #d1d5db; }
-.track-menu__submenu { max-height: 168px; overflow-y: auto; border-top: 1px solid #d1d5db; background: #f3f4f6; }
-.track-menu__subitem { display: flex; width: 100%; align-items: center; gap: 0.5rem; padding: 0.5rem 1.1rem; color: #000; font-size: 0.72rem; text-align: left; transition: background-color 160ms; }
-.track-menu__subitem:hover { background: #d1d5db; }
+.track-menu__divider { margin: 0.25rem 0; border-top: 1px solid var(--menu-line); }
+.track-menu__submenu { max-height: 168px; overflow-y: auto; border-top: 1px solid var(--menu-line); background: var(--menu-bg-alt); }
+.track-menu__subitem { display: flex; width: 100%; align-items: center; gap: 0.5rem; padding: 0.5rem 1.1rem; color: var(--menu-fg); font-size: 0.72rem; text-align: left; transition: background-color 160ms; }
+.track-menu__subitem:hover { background: var(--menu-hover); }
 .track-menu-close-enter-active, .track-menu-close-leave-active { transition: opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .track-menu-close-enter-from, .track-menu-close-leave-to { opacity: 0; transform: translate(-5px, -5px); }
 .track-menu-backdrop-leave-active { transition: opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }

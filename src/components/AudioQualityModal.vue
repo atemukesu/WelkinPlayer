@@ -46,7 +46,7 @@ function select(rate: number) {
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="audioQuality.qualityModalOpen.value" class="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" role="dialog" aria-modal="true" @pointerdown.self="audioQuality.qualityModalOpen.value = false">
+      <div v-if="audioQuality.qualityModalOpen.value" class="fixed inset-0 z-[80] grid place-items-center bg-media-shadow/70 p-4" role="dialog" aria-modal="true" @pointerdown.self="audioQuality.qualityModalOpen.value = false">
         <div class="ak-frame w-full max-w-md border border-line bg-surface p-5">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("audioQuality.title") }}</h3>
@@ -71,7 +71,7 @@ function select(rate: number) {
             >
               <span class="flex items-baseline gap-2">
                 {{ option.label }}
-                <span v-if="option.unsupported" class="text-[10px] font-normal uppercase tracking-[0.15em] text-amber-500">{{ t("audioQuality.unsupported") }}</span>
+                <span v-if="option.unsupported" class="text-[10px] font-normal uppercase tracking-[0.15em] text-warning">{{ t("audioQuality.unsupported") }}</span>
               </span>
               <span v-if="chosen === option.value" class="text-[10px] uppercase tracking-[0.2em]">{{ t("audioQuality.active") }}</span>
             </button>

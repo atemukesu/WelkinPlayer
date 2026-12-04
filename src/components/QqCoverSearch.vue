@@ -88,7 +88,7 @@ function onClose() {
 </script>
 
 <template>
-  <div v-if="open" class="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4 overflow-hidden" @pointerdown.self="onClose">
+  <div v-if="open" class="fixed inset-0 z-[70] grid place-items-center bg-media-shadow/70 p-4 overflow-hidden" @pointerdown.self="onClose">
     <div class="ak-frame w-full max-w-lg max-h-[85vh] flex flex-col border border-line bg-surface p-5 overflow-hidden">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("trackEditor.searchCover") }}</h3>
@@ -113,7 +113,7 @@ function onClose() {
             :class="{ 'border-accent bg-accent/5': selectedMid === song.albumMid }"
             @click="pickSong(song)"
           >
-            <span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden border border-line bg-bg text-lg font-black text-white/90" :style="{ backgroundColor: '#4c72a6' }">
+            <span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden border border-line bg-bg text-lg font-black text-media/90" :style="{ backgroundColor: 'var(--accent)' }">
               <img :src="`https://y.gtimg.cn/music/photo_new/T002R180x180M000${song.albumMid}.jpg?max_age=2592000`" alt="" class="h-full w-full object-cover" @error="coverUrls[song.albumMid] = null" />
               <template v-if="coverUrls[song.albumMid] === null">{{ song.title.charAt(0) }}</template>
             </span>

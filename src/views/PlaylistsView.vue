@@ -44,7 +44,7 @@ const playlists = computed(() => {
             <span v-if="playlist.smartTransition?.status === 'ready'" class="absolute left-1.5 top-1.5 flex items-center gap-1 border border-accent/60 bg-bg/80 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-accent backdrop-blur">
               <Sparkles :size="11" />{{ t("playlistsPage.smartBadge") }}
             </span>
-            <span v-else-if="playlist.smartTransition?.status === 'stale'" class="absolute left-1.5 top-1.5 border border-amber-500/60 bg-bg/80 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-amber-400 backdrop-blur">{{ t("playlistsPage.smartStale") }}</span>
+            <span v-else-if="playlist.smartTransition?.status === 'stale'" class="absolute left-1.5 top-1.5 border border-warning/60 bg-bg/80 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-warning backdrop-blur">{{ t("playlistsPage.smartStale") }}</span>
           </button>
           <div class="mt-3 flex items-start gap-2">
             <button type="button" class="min-w-0 flex-1 text-left" @click="emit('openPlaylist', playlist.id)">

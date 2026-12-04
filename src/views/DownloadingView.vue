@@ -84,7 +84,7 @@ function cancel(item: CacheItem) { void cache.unpin(item.key); }
             <p class="font-mono text-[12px] tabular-nums text-fg">{{ item.active ? formatSpeed(item.speed) : t("downloads.waiting") }}</p>
             <p class="mt-0.5 font-mono text-[11px] tabular-nums text-dim">{{ sizeOf(item) }}</p>
           </div>
-          <button type="button" class="grid h-8 w-8 shrink-0 place-items-center text-dim transition-colors hover:text-red-500" :title="t('downloads.cancel')" @click="cancel(item)"><X :size="16" :stroke-width="2" /></button>
+          <button type="button" class="grid h-8 w-8 shrink-0 place-items-center text-dim transition-colors hover:text-danger" :title="t('downloads.cancel')" @click="cancel(item)"><X :size="16" :stroke-width="2" /></button>
         </div>
       </div>
 

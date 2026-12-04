@@ -122,16 +122,16 @@ onBeforeUnmount(() => {
 .layered-select__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layered-select__chevron { flex: none; transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .layered-select__menu { position: fixed; z-index: 90; isolation: isolate; }
-.layered-select__backdrop { position: absolute; inset: 0; pointer-events: none; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); -webkit-mask-image: linear-gradient(#000, #000); mask-image: linear-gradient(#000, #000); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: ak-mask-h 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.layered-select__backdrop--gray { z-index: 0; background: #9ca3af; transform: translate(6px, 6px); animation-delay: 90ms; }
-.layered-select__backdrop--white { z-index: 1; background: #fff; }
-.layered-select__content { position: relative; z-index: 2; max-height: min(22rem, 50vh); overflow-y: auto; overscroll-behavior: contain; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); -webkit-mask-image: linear-gradient(#000, #000); mask-image: linear-gradient(#000, #000); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: ak-mask-h 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.layered-select__backdrop { position: absolute; inset: 0; pointer-events: none; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); -webkit-mask-image: linear-gradient(var(--mask-ink), var(--mask-ink)); mask-image: linear-gradient(var(--mask-ink), var(--mask-ink)); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: ak-mask-h 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.layered-select__backdrop--gray { z-index: 0; background: var(--menu-offset); transform: translate(6px, 6px); animation-delay: 90ms; }
+.layered-select__backdrop--white { z-index: 1; background: var(--menu-bg); }
+.layered-select__content { position: relative; z-index: 2; max-height: min(22rem, 50vh); overflow-y: auto; overscroll-behavior: contain; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); -webkit-mask-image: linear-gradient(var(--mask-ink), var(--mask-ink)); mask-image: linear-gradient(var(--mask-ink), var(--mask-ink)); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: ak-mask-h 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .layered-select__content::-webkit-scrollbar { width: 10px; }
-.layered-select__content::-webkit-scrollbar-track { background: #fff; }
-.layered-select__content::-webkit-scrollbar-thumb { background: #d1d5db; }
-.layered-select__content::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
-.layered-select__option { display: block; width: 100%; padding: 0.6rem 0.75rem; color: #000; font-size: 0.8125rem; font-weight: 600; text-align: left; text-transform: uppercase; letter-spacing: 0.1em; overflow-wrap: anywhere; transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.layered-select__option:hover, .layered-select__option--selected { background: #d1d5db; color: #000; }
+.layered-select__content::-webkit-scrollbar-track { background: var(--menu-bg); }
+.layered-select__content::-webkit-scrollbar-thumb { background: var(--menu-hover); }
+.layered-select__content::-webkit-scrollbar-thumb:hover { background: var(--menu-offset); }
+.layered-select__option { display: block; width: 100%; padding: 0.6rem 0.75rem; color: var(--menu-fg); font-size: 0.8125rem; font-weight: 600; text-align: left; text-transform: uppercase; letter-spacing: 0.1em; overflow-wrap: anywhere; transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.layered-select__option:hover, .layered-select__option--selected { background: var(--menu-hover); color: var(--menu-fg); }
 .layered-select__option:first-child { clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
 .layered-select__option:last-child { clip-path: polygon(0 0, 100% 0, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
 .layered-menu-enter-active, .layered-menu-leave-active { transition: opacity 180ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }

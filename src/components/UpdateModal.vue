@@ -153,7 +153,7 @@ button {
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="update.open && update.info" class="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" role="dialog" aria-modal="true" @pointerdown.self="update.hide()">
+      <div v-if="update.open && update.info" class="fixed inset-0 z-[80] grid place-items-center bg-media-shadow/70 p-4" role="dialog" aria-modal="true" @pointerdown.self="update.hide()">
         <div class="ak-frame flex max-h-[90vh] w-full max-w-md flex-col border border-line bg-surface p-5">
           <div class="flex shrink-0 items-center justify-between">
             <h3 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("settings.update.modalTitle") }}</h3>

@@ -297,7 +297,7 @@ function removeTrack(track: Track) {
       <header class="shrink-0 border-b border-line pb-6">
         <div class="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-stretch sm:gap-6">
           <PlaylistCover v-if="activePlaylist" :playlist="activePlaylist" class="ak-frame h-32 w-32 shrink-0 border border-line text-5xl" :icon-size="40" />
-          <span v-else-if="isGroup" class="ak-frame grid h-32 w-32 shrink-0 place-items-center overflow-hidden border border-line text-5xl font-black text-white/90" :style="{ backgroundColor: groupCoverTrack?.color ?? 'var(--accent)' }">
+          <span v-else-if="isGroup" class="ak-frame grid h-32 w-32 shrink-0 place-items-center overflow-hidden border border-line text-5xl font-black text-media/90" :style="{ backgroundColor: groupCoverTrack?.color ?? 'var(--accent)' }">
             <img v-if="groupCoverTrack?.cover" :src="groupCoverTrack.cover" alt="" decoding="async" class="h-full w-full object-cover" />
             <template v-else>{{ groupTitle.charAt(0) }}</template>
           </span>
@@ -341,7 +341,7 @@ function removeTrack(track: Track) {
                     <span v-if="smartBusy" class="shrink-0 font-mono text-[10px] tabular-nums text-accent">{{ smartPercent }}%</span>
                     <span
                       v-if="!smartEnabled && activePlaylist.smartTransition?.status === 'stale'"
-                      class="h-1.5 w-1.5 rounded-full bg-amber-400"
+                      class="h-1.5 w-1.5 rounded-full bg-warning"
                       :title="t('library.playlists.smart.badgeStale')"
                     />
                     <span class="relative inline-flex h-4 w-8 shrink-0 rounded-full transition-colors" :class="smartEnabled ? 'bg-accent/70' : 'bg-line'">

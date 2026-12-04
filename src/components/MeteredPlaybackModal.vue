@@ -29,7 +29,7 @@ function choose(choice: MeteredPlaybackChoice) {
     <Transition name="modal">
       <div
         v-if="request"
-        class="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4"
+        class="fixed inset-0 z-[80] grid place-items-center bg-media-shadow/70 p-4"
         role="dialog"
         aria-modal="true"
         @pointerdown.self="choose('cancel')"

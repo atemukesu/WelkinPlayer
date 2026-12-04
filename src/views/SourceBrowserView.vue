@@ -86,7 +86,7 @@ function audioCover(entry: RemoteEntry): string | undefined {
   return trackByPath.value.get(entry.path)?.cover;
 }
 function audioColor(entry: RemoteEntry): string {
-  return trackByPath.value.get(entry.path)?.color ?? "#9ca3af";
+  return trackByPath.value.get(entry.path)?.color ?? "var(--dim)";
 }
 
 async function load(path: string) {
@@ -206,7 +206,7 @@ watch(() => currentPath.value, () => void nextTick(() => scrollEl.value?.scrollT
         </div>
       </header>
 
-      <div v-if="error" class="ak-frame mt-6 border border-red-500/40 bg-red-500/5 p-4 text-sm text-red-500">{{ error }}</div>
+      <div v-if="error" class="ak-frame mt-6 border border-danger/40 bg-danger/5 p-4 text-sm text-danger">{{ error }}</div>
 
       <div v-if="loadingDir" class="mt-12 grid place-items-center gap-3 text-dim"><span class="ak-pulse"></span><p class="text-sm font-semibold uppercase tracking-[0.2em]">{{ t("sourceBrowser.loading") }}</p></div>
 
@@ -230,7 +230,7 @@ watch(() => currentPath.value, () => void nextTick(() => scrollEl.value?.scrollT
             </span>
           </button>
           <button v-else type="button" class="group flex w-full items-center gap-4 px-2 py-3 text-left transition-colors hover:bg-fg/5" :class="player.currentTrack?.path === entry.path ? 'ak-select relative z-10 border-transparent' : ''" v-request-meta="toTrack(entry)" @click="playFile(entry)" @contextmenu.prevent="openContextMenu($event, entry)">
-            <span class="grid h-11 w-11 shrink-0 place-items-center overflow-hidden text-lg font-black text-white/90" :style="{ backgroundColor: audioColor(entry) }">
+            <span class="grid h-11 w-11 shrink-0 place-items-center overflow-hidden text-lg font-black text-media/90" :style="{ backgroundColor: audioColor(entry) }">
               <img v-if="audioCover(entry)" :src="audioCover(entry)" alt="" loading="lazy" decoding="async" class="h-full w-full object-cover" />
               <LoaderCircle v-else-if="coverPending(toTrack(entry))" :size="18" :stroke-width="2" class="animate-spin" />
               <template v-else>{{ initial(toTrack(entry)) }}</template>

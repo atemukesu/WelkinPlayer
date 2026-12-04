@@ -185,7 +185,7 @@ function removePlaylist() {
             <span class="text-[12px] text-dim">{{ t("playlistEditor.uploadHint") }}</span>
             <input type="file" accept="image/*" class="hidden" @change="onFile" />
           </label>
-          <button v-if="coverFile || legacyCover || pendingCover" type="button" class="flex items-center gap-2 justify-self-start text-[12px] font-semibold text-dim transition-colors hover:text-red-500" @click="clearCover"><Trash2 :size="14" />{{ t("playlistEditor.remove") }}</button>
+          <button v-if="coverFile || legacyCover || pendingCover" type="button" class="flex items-center gap-2 justify-self-start text-[12px] font-semibold text-dim transition-colors hover:text-danger" @click="clearCover"><Trash2 :size="14" />{{ t("playlistEditor.remove") }}</button>
         </div>
 
         <div v-else class="mt-4 grid gap-3">
@@ -198,7 +198,7 @@ function removePlaylist() {
                 <div class="grid gap-3 px-2 pb-3" :style="{ gridTemplateColumns: `repeat(${pickerColumns}, minmax(0, 1fr))` }">
                   <template v-for="col in pickerColumns" :key="col">
                     <button v-if="pickerInRange(row, col - 1)" v-request-meta="pickerTrack(row, col - 1)" type="button" class="group grid gap-2 text-left" @click="chooseTrack(pickerKey(row, col - 1) as string)">
-                      <span class="relative grid aspect-square place-items-center overflow-hidden text-2xl font-black text-white/90 ring-offset-2 ring-offset-surface transition-all" :class="coverTrack === pickerKey(row, col - 1) ? 'ring-2 ring-accent' : 'group-hover:ring-2 group-hover:ring-line-strong'" :style="{ backgroundColor: pickerTrack(row, col - 1).color }">
+                      <span class="relative grid aspect-square place-items-center overflow-hidden text-2xl font-black text-media/90 ring-offset-2 ring-offset-surface transition-all" :class="coverTrack === pickerKey(row, col - 1) ? 'ring-2 ring-accent' : 'group-hover:ring-2 group-hover:ring-line-strong'" :style="{ backgroundColor: pickerTrack(row, col - 1).color }">
                         <img v-if="pickerTrack(row, col - 1).cover" :src="pickerTrack(row, col - 1).cover" alt="" loading="lazy" decoding="async" class="h-full w-full object-cover" />
                         <LoaderCircle v-else-if="coverPending(pickerTrack(row, col - 1))" :size="22" :stroke-width="2" class="animate-spin" />
                         <template v-else>{{ initial(pickerTrack(row, col - 1)) }}</template>
@@ -228,7 +228,7 @@ function removePlaylist() {
     </section>
 
     <footer class="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
-      <button v-if="editing" type="button" class="ak-clip-tr flex h-11 items-center gap-2 border px-5 text-[13px] font-semibold transition-colors" :class="pendingDelete === editing.id ? 'border-red-500 bg-red-500 text-white' : 'border-line text-dim hover:border-red-500 hover:text-red-500'" @click="removePlaylist"><Trash2 :size="15" />{{ pendingDelete === editing.id ? t("playlistEditor.confirmDelete") : t("playlistEditor.delete") }}</button>
+      <button v-if="editing" type="button" class="ak-clip-tr flex h-11 items-center gap-2 border px-5 text-[13px] font-semibold transition-colors" :class="pendingDelete === editing.id ? 'border-danger bg-danger text-media' : 'border-line text-dim hover:border-danger hover:text-danger'" @click="removePlaylist"><Trash2 :size="15" />{{ pendingDelete === editing.id ? t("playlistEditor.confirmDelete") : t("playlistEditor.delete") }}</button>
       <span v-else></span>
       <div class="flex gap-3">
         <button type="button" class="ak-clip-tr h-11 border border-line px-5 text-[13px] font-semibold" @click="emit('cancel')"><span class="flex items-center gap-2"><X :size="15" />{{ t("playlistEditor.cancel") }}</span></button>

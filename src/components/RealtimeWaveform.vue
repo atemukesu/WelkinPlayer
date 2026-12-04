@@ -40,13 +40,13 @@ let lastTime = 0;
 let lastW = 0;
 let lastH = 0;
 let lastDpr = 0;
-let color = "#ffffff";
+let color = "";
 /** Smoothed bar heights, interpolated toward the latest FFT frame. */
 let current: number[] = [];
 
 /** Re-read the inherited text colour (callers set e.g. `text-accent`). */
 function loadColor() {
-  if (canvas.value) color = getComputedStyle(canvas.value).color || "#ffffff";
+  if (canvas.value) color = getComputedStyle(canvas.value).color || getComputedStyle(document.documentElement).getPropertyValue("--fg").trim();
 }
 
 function resize() {

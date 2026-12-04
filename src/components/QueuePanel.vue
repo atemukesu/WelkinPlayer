@@ -45,7 +45,7 @@ function playFromQueue(index: number) {
       <p class="mb-2 font-mono text-[10px] uppercase tracking-[0.3em] text-dim">{{ t("nowPlaying.now") }}</p>
       <div class="flex items-center gap-3">
         <span
-          class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden text-lg font-black text-white/90"
+          class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden text-lg font-black text-media/90"
           :style="{ backgroundColor: player.currentTrack.color }"
         >
           <img v-if="player.currentTrack.cover" :src="player.currentTrack.cover" alt="" decoding="async" class="h-full w-full object-cover" />
@@ -76,7 +76,7 @@ function playFromQueue(index: number) {
           >
             <span class="w-6 shrink-0 text-right font-mono text-[11px] tabular-nums text-dim">{{ pad(index + 1) }}</span>
             <span
-              class="grid h-9 w-9 shrink-0 place-items-center overflow-hidden text-sm font-black text-white/90"
+              class="grid h-9 w-9 shrink-0 place-items-center overflow-hidden text-sm font-black text-media/90"
               :style="{ backgroundColor: track.color }"
             >
               <img v-if="track.cover" :src="track.cover" alt="" loading="lazy" decoding="async" class="h-full w-full object-cover" />

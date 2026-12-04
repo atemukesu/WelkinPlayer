@@ -124,7 +124,7 @@ function confirmCreate() { const name = newName.value.trim(); if (name) profile.
             </div>
           </div>
           <div v-if="heroTrack" class="flex items-center gap-4">
-            <span class="ak-frame grid h-28 w-28 shrink-0 place-items-center overflow-hidden text-4xl font-black text-white/90" :style="{ backgroundColor: heroTrack.color }">
+            <span class="ak-frame grid h-28 w-28 shrink-0 place-items-center overflow-hidden text-4xl font-black text-media/90" :style="{ backgroundColor: heroTrack.color }">
               <img v-if="heroTrack.cover" :src="heroTrack.cover" alt="" decoding="async" class="h-full w-full object-cover" />
               <LoaderCircle v-else-if="coverPending(heroTrack)" :size="30" :stroke-width="2" class="animate-spin" />
               <template v-else>{{ initial(heroTrack) }}</template>

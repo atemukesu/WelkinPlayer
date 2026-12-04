@@ -204,22 +204,22 @@ function stateLabel(state: TrackState): string {
 function dotClass(state: TrackState): string {
   switch (state) {
     case "downloading":
-      return "bg-sky-400";
+      return "bg-info";
     case "analyzing":
       return "bg-accent animate-pulse";
     case "cached":
       return "bg-accent/50";
     case "done":
-      return "bg-emerald-500";
+      return "bg-success";
     case "skipped":
-      return "bg-amber-500";
+      return "bg-warning";
     default:
       return "bg-dim/40";
   }
 }
 
 const stepDotClass = (state: "done" | "active" | "pending") =>
-  state === "done" ? "bg-emerald-500" : state === "active" ? "bg-accent animate-pulse" : "bg-dim/40";
+  state === "done" ? "bg-success" : state === "active" ? "bg-accent animate-pulse" : "bg-dim/40";
 
 /** Format a byte count for the live download readout. */
 function formatBytes(value: number | null | undefined): string {
@@ -284,7 +284,7 @@ watch(
     <Transition name="modal">
       <div
         v-if="open"
-        class="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4 backdrop-blur-sm"
+        class="fixed inset-0 z-[80] grid place-items-center bg-media-shadow/70 p-4 backdrop-blur-sm"
         role="dialog"
         aria-modal="true"
         @click.self="close"
@@ -312,7 +312,7 @@ watch(
           </header>
 
           <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            <div v-if="error && !busy" class="border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <div v-if="error && !busy" class="border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
               {{ error === "no-playable-tracks" ? t("library.playlists.smart.noTracks") : error }}
             </div>
 
@@ -333,7 +333,7 @@ watch(
                 <div class="mt-2 flex items-center justify-between gap-3 text-[11px] text-dim">
                   <span class="flex min-w-0 items-center gap-1.5 overflow-hidden">
                     <template v-for="(step, index) in stepDefs" :key="step.key">
-                      <span class="flex shrink-0 items-center gap-1.5" :class="stepStates[index] === 'active' ? 'text-accent' : stepStates[index] === 'done' ? 'text-emerald-400' : ''">
+                      <span class="flex shrink-0 items-center gap-1.5" :class="stepStates[index] === 'active' ? 'text-accent' : stepStates[index] === 'done' ? 'text-success' : ''">
                         <span class="h-1.5 w-1.5 rounded-full" :class="stepDotClass(stepStates[index])" />
                         {{ step.label }}
                       </span>
@@ -361,10 +361,10 @@ watch(
                   >
                     <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="dotClass(row.state)" />
                     <span class="w-6 shrink-0 text-right font-mono text-[11px] text-dim">{{ index + 1 }}</span>
-                    <span class="min-w-0 flex-1 truncate" :class="row.state === 'skipped' ? 'text-amber-400/90' : row.state === 'pending' ? 'text-dim' : ''">{{ row.title }}</span>
+                    <span class="min-w-0 flex-1 truncate" :class="row.state === 'skipped' ? 'text-warning/90' : row.state === 'pending' ? 'text-dim' : ''">{{ row.title }}</span>
                     <span v-if="row.bpm > 0" class="hidden shrink-0 font-mono text-[10px] text-dim sm:inline">{{ row.bpm.toFixed(0) }} BPM<span v-if="row.keyCamelot"> · {{ row.keyCamelot }}</span></span>
-                    <span v-if="row.state === 'downloading' && downloadPercentFor(row.key) > 0" class="shrink-0 font-mono text-[10px] text-sky-400">{{ downloadPercentFor(row.key) }}%</span>
-                    <span v-else-if="row.state === 'skipped'" class="shrink-0 font-mono text-[10px] text-amber-400">{{ stateLabel(row.state) }}</span>
+                    <span v-if="row.state === 'downloading' && downloadPercentFor(row.key) > 0" class="shrink-0 font-mono text-[10px] text-info">{{ downloadPercentFor(row.key) }}%</span>
+                    <span v-else-if="row.state === 'skipped'" class="shrink-0 font-mono text-[10px] text-warning">{{ stateLabel(row.state) }}</span>
                   </li>
                 </ul>
               </div>
@@ -375,7 +375,7 @@ watch(
             <!-- Result: just a compact status; the order itself is applied in
                  the playlist header and needs no preview here. -->
             <template v-if="summary && !busy">
-              <div v-if="incomplete" class="mb-3 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+              <div v-if="incomplete" class="mb-3 border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
                 {{ t("library.playlists.smart.partial", { analyzed: summary.stats.analyzed, total: progress?.total ?? (summary.previousOrder.length || summary.order.length) }) }}
               </div>
 
@@ -389,7 +389,7 @@ watch(
                     <span>{{ t("library.playlists.smart.stats", { analyzed: summary.stats.analyzed }) }}</span>
                     <span v-if="summary.stats.reused">{{ t("library.playlists.smart.reused", { count: summary.stats.reused }) }}</span>
                     <span v-if="summary.stats.skipped">{{ t("library.playlists.smart.skipped", { count: summary.stats.skipped }) }}</span>
-                    <span v-if="summary.source === 'local'" class="text-amber-400">{{ t("library.playlists.smart.localOnly") }}</span>
+                    <span v-if="summary.source === 'local'" class="text-warning">{{ t("library.playlists.smart.localOnly") }}</span>
                   </p>
                 </div>
               </div>
@@ -445,7 +445,7 @@ watch(
               <button
                 v-if="summary"
                 type="button"
-                class="ml-auto grid h-9 w-9 place-items-center border border-line text-dim transition-colors hover:border-red-500/60 hover:text-red-400"
+                class="ml-auto grid h-9 w-9 place-items-center border border-line text-dim transition-colors hover:border-danger/60 hover:text-danger"
                 :title="t('library.playlists.smart.remove')"
                 :aria-label="t('library.playlists.smart.remove')"
                 @click="remove"

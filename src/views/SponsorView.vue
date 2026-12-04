@@ -241,7 +241,7 @@ onUnmounted(() => {
 
     <Teleport to="body">
       <Transition name="modal">
-        <div v-if="claimOpen" class="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" role="dialog" aria-modal="true" @pointerdown.self="claimOpen = false">
+        <div v-if="claimOpen" class="fixed inset-0 z-[80] grid place-items-center bg-media-shadow/70 p-4" role="dialog" aria-modal="true" @pointerdown.self="claimOpen = false">
         <div class="ak-frame w-full max-w-md border border-line bg-surface p-5">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("sponsor.claimModal.title") }}</h3>
@@ -274,7 +274,7 @@ onUnmounted(() => {
 
     <Teleport to="body">
       <Transition name="modal">
-      <div v-if="activateOpen" class="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" role="dialog" aria-modal="true" @pointerdown.self="closeActivate">
+      <div v-if="activateOpen" class="fixed inset-0 z-[80] grid place-items-center bg-media-shadow/70 p-4" role="dialog" aria-modal="true" @pointerdown.self="closeActivate">
         <div class="ak-frame w-full max-w-md border border-line bg-surface p-5">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("sponsor.activateModal.title") }}</h3>
@@ -318,7 +318,7 @@ onUnmounted(() => {
           <template v-else>
             <p class="mt-3 text-sm leading-relaxed text-muted">{{ t("sponsor.activateModal.desc") }}</p>
             <input v-model="activationCode" class="mt-3 h-11 w-full border border-line bg-bg px-3 font-mono text-sm text-fg outline-none focus:border-accent disabled:opacity-50" :placeholder="t('sponsor.activateModal.placeholder')" :disabled="activationLoading" @keydown.enter="submitActivation" />
-            <p v-if="activationError" class="mt-3 text-xs leading-relaxed text-red-500">{{ activationError }}</p>
+            <p v-if="activationError" class="mt-3 text-xs leading-relaxed text-danger">{{ activationError }}</p>
             <button type="button" class="ak-clip-tr mt-4 flex h-11 w-full items-center justify-center gap-2 bg-accent px-6 text-[13px] font-bold uppercase tracking-[0.25em] text-accent-fg transition-transform hover:scale-[1.01] active:scale-95 disabled:opacity-50" :disabled="!activationCode.trim() || activationLoading" @click="submitActivation"><LoaderCircle v-if="activationLoading" class="animate-spin" :size="15" :stroke-width="2.2" /><Check v-else :size="15" :stroke-width="2.4" />{{ activationLoading ? t("sponsor.activateModal.activating") : t("sponsor.activateModal.submit") }}</button>
           </template>
         </div>

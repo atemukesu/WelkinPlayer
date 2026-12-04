@@ -26,7 +26,7 @@
 - **系统媒体控制**：Windows SMTC、macOS Now Playing、Linux MPRIS、Android MediaSession。
 - **跨设备同步**：昵称、歌单、收藏、播放进度等同步到指定来源。
 - **音乐管理**：元数据/封面读取与编辑、播放统计与排名。
-- **主题**：浅色/深色与多种主题色。
+- **主题**：浅色/深色、多种主题色，以及可安装的 JSON / ZIP 主题包（支持自定义 CSS）。详见 [主题系统与主题包开发指南](docs/theming.md)。
 
 ## 技术栈
 
@@ -39,6 +39,10 @@
 | 样式 | Tailwind CSS 4 |
 | 歌词渲染 | [@applemusic-like-lyrics](https://github.com/amll-dev/applemusic-like-lyrics) |
 | 更新 | tauri-plugin-updater（桌面） |
+
+## 文档
+
+- [主题系统与主题包开发指南](docs/theming.md)：令牌体系、主题包清单格式、ZIP 结构、CSS 逃生口与安全说明。
 
 ## 环境要求
 
@@ -83,6 +87,7 @@ pnpm tauri android build --apk # 构建 Android APK
 │  ├─ gen/android/      # Android 工程
 │  └─ tauri.conf.json   # 应用配置（版本、更新器等）
 ├─ scripts/             # 构建辅助脚本
+├─ docs/                # 文档（主题包规范等）
 └─ .github/workflows/   # CI（发布流程）
 ```
 
@@ -103,8 +108,9 @@ pnpm tauri android build --apk # 构建 Android APK
 - [x] CI/CD: 为 Arch Linux 生成构建产物
 
 #### 扩展系统
-- [ ] 安装 .zip 的主题包
-- [ ] 主题包：结构定义 & 解析 & 开发模式热重载
+- [x] 安装 .zip 的主题包
+- [x] 主题包：结构定义 & 解析
+- [ ] 主题包：开发模式热重载
 - [ ] 安装 .js 的音源插件
 - [ ] 音源插件：js 解析
 - [ ] 音源插件：支持稀疏索引 

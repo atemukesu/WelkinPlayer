@@ -198,7 +198,7 @@ watch(() => props.path, load, { immediate: true });
         <div class="mx-auto w-full max-w-4xl px-6 py-6 lg:px-8 lg:py-8">
 
     <header class="mt-6 flex items-start gap-5 border-b border-line pb-6">
-      <span class="ak-frame grid h-20 w-20 shrink-0 place-items-center overflow-hidden border border-line text-2xl font-black text-white/90" :style="{ backgroundColor: track?.color ?? 'var(--color-accent)' }">
+      <span class="ak-frame grid h-20 w-20 shrink-0 place-items-center overflow-hidden border border-line text-2xl font-black text-media/90" :style="{ backgroundColor: track?.color ?? 'var(--color-accent)' }">
         <img v-if="previewSrc" :src="previewSrc" alt="" decoding="async" class="h-full w-full object-cover" />
         <template v-else>{{ track ? initial(track) : "?" }}</template>
       </span>
@@ -237,7 +237,7 @@ watch(() => props.path, load, { immediate: true });
         <section class="ak-frame border border-line bg-surface p-6">
           <h2 class="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("trackEditor.cover") }}</h2>
           <div class="mt-4 grid place-items-center">
-            <span class="ak-frame grid h-40 w-40 place-items-center overflow-hidden border border-line text-4xl font-black text-white/90" :style="{ backgroundColor: track?.color ?? 'var(--color-accent)' }">
+            <span class="ak-frame grid h-40 w-40 place-items-center overflow-hidden border border-line text-4xl font-black text-media/90" :style="{ backgroundColor: track?.color ?? 'var(--color-accent)' }">
               <img v-if="previewSrc" :src="previewSrc" alt="" decoding="async" class="h-full w-full object-cover" />
               <template v-else>{{ track ? initial(track) : "?" }}</template>
             </span>
@@ -245,10 +245,10 @@ watch(() => props.path, load, { immediate: true });
           <p class="mt-3 text-xs text-muted">{{ t("trackEditor.coverHint") }}</p>
           <label class="ak-clip-tr mt-4 flex w-full h-10 cursor-pointer items-center justify-center gap-2 border border-line px-4 text-[13px] font-semibold transition-colors hover:border-accent hover:text-accent"><ImagePlus :size="15" />{{ t("trackEditor.chooseCover") }}<input type="file" accept="image/*" class="hidden" @change="onFile" /></label>
           <button type="button" class="ak-clip-tr mt-3 flex w-full h-10 items-center justify-center gap-2 border border-line px-4 text-[13px] font-semibold transition-colors hover:border-accent hover:text-accent" @click="showCoverSearch = true"><Search :size="15" />{{ t("trackEditor.searchCover") }}</button>
-          <button v-if="previewSrc && !removeCover" type="button" class="mt-3 mx-auto flex items-center justify-center gap-2 text-[12px] font-semibold text-dim transition-colors hover:text-red-500" @click="confirmRemoveCover = true"><Trash2 :size="14" />{{ t("trackEditor.removeCover") }}</button>
+          <button v-if="previewSrc && !removeCover" type="button" class="mt-3 mx-auto flex items-center justify-center gap-2 text-[12px] font-semibold text-dim transition-colors hover:text-danger" @click="confirmRemoveCover = true"><Trash2 :size="14" />{{ t("trackEditor.removeCover") }}</button>
           <div v-if="confirmRemoveCover" class="mt-3 mx-auto flex w-fit items-center justify-center gap-2 text-[12px]">
             <span class="text-dim">{{ t("trackEditor.removeCover") }}?</span>
-            <button type="button" class="text-red-500 font-semibold" @click="() => { markRemoveCover(); confirmRemoveCover = false; }">{{ t("trackEditor.removeCover") }}</button>
+            <button type="button" class="text-danger font-semibold" @click="() => { markRemoveCover(); confirmRemoveCover = false; }">{{ t("trackEditor.removeCover") }}</button>
             <button type="button" class="text-dim" @click="confirmRemoveCover = false">{{ t("lyricsEditor.cancel") }}</button>
           </div>
         </section>

@@ -321,7 +321,7 @@ watch(() => props.path, loadLyrics, { immediate: true });
         <div class="mx-auto w-full max-w-4xl px-6 py-6 lg:px-8 lg:py-8">
 
     <header class="mt-6 flex items-start gap-5 border-b border-line pb-6">
-      <span class="ak-frame grid h-20 w-20 shrink-0 place-items-center overflow-hidden border border-line text-2xl font-black text-white/90" :style="{ backgroundColor: track?.color ?? 'var(--color-accent)' }">
+      <span class="ak-frame grid h-20 w-20 shrink-0 place-items-center overflow-hidden border border-line text-2xl font-black text-media/90" :style="{ backgroundColor: track?.color ?? 'var(--color-accent)' }">
         <img v-if="track?.cover" :src="track.cover" alt="" decoding="async" class="h-full w-full object-cover" />
         <FileText v-else :size="30" />
       </span>
@@ -445,7 +445,7 @@ watch(() => props.path, loadLyrics, { immediate: true });
     />
 
     <Teleport to="body">
-      <div v-if="editorOpen" class="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4">
+      <div v-if="editorOpen" class="fixed inset-0 z-[80] grid place-items-center bg-media-shadow/70 p-4">
         <div class="ak-frame flex max-h-[90vh] w-full max-w-3xl flex-col border border-line bg-surface p-6">
           <div class="flex items-start justify-between gap-3">
             <div>

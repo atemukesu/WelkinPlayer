@@ -158,7 +158,7 @@ function endSeek() {
       <div class="grid min-w-0 flex-1 grid-cols-[44px_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 md:w-[220px] md:flex-none">
         <button
           type="button"
-          class="row-span-2 grid h-11 w-11 place-items-center overflow-hidden text-lg font-black text-white/90"
+          class="row-span-2 grid h-11 w-11 place-items-center overflow-hidden text-lg font-black text-media/90"
           :style="{ backgroundColor: player.currentTrack?.color }"
           @click="emit('open')"
         >
