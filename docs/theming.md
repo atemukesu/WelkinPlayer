@@ -548,6 +548,7 @@ html[data-theme="midnight-ink"] .amll-page {
 - 页面通过 `window.parent.postMessage` 与父应用通信，父应用只接受来自这个 iframe 的消息。
 - 父应用会把主题令牌写成 iframe 根元素的 CSS 变量，并把 `data-mode`、`data-accent`、`data-theme` 设到根元素上。
 - 封面会先由父应用从缓存读取（或抓取 URL）并转换成 `data:` URL，再随 `track` 推送，避免沙箱 iframe 无法加载 `asset:` 或相对路径。
+- 桥接会额外注入 `[hidden]{display:none!important}`，保证依赖 `hidden` 属性切换封面占位符之类的写法正常工作。
 - 页面中的脚本可以运行。为支持单文件模式，应用 CSP 的 `script-src` 增加了 `'unsafe-inline'`，iframe 也会继承这条策略；这是本功能对主界面 CSP 的已知取舍。iframe 本身没有同源权限，因此仍不能读取应用 DOM 或存储。
 - `connect-src` 仍然受限，页面不能任意请求公网 API。图片建议使用 `data:` URL；ZIP 中 `lyrics.html` 之外的资源不会被打包或解压。
 - 页面加载失败或脚本报错时 iframe 会空白；按 `Esc` 或切换主题即可退出。

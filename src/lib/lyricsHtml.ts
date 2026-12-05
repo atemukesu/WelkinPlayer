@@ -221,6 +221,10 @@ export function buildLyricsDocument(html: string, theme: LyricsBridgeTheme | nul
   const initial = inlineJson(theme);
   const snippet = [
     '<meta name="color-scheme" content="light dark">',
+    // Standard `hidden` behavior, guaranteed even when a page sets a competing
+    // `display` rule for the same element. The bundled sample relies on this to
+    // swap its cover placeholder for the real image.
+    '<style>[hidden]{display:none!important}</style>',
     `<script>window.__WELKIN_INITIAL_THEME__=${initial};</script>`,
     `<script>${BRIDGE_SCRIPT}</script>`,
   ].join("");
