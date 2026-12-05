@@ -11,8 +11,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "../api";
 import { formatBytes, formatSpeed } from "../lib/format";
 import { pushToast } from "../lib/toast";
-import { accents } from "../lib/app";
-import type { Accent, Theme } from "../lib/app";
+import type { Theme } from "../lib/app";
 import { showWaveform, waveformScale } from "../lib/waveform";
 import { localeOptions } from "../i18n";
 import { useProfileStore } from "../stores/profile";
@@ -22,13 +21,22 @@ import { useWindowBehaviorStore } from "../stores/windowBehavior";
 import { useUpdateStore } from "../stores/update";
 import { useCacheStore } from "../stores/cache";
 import { isDesktop } from "../lib/desktopLyric";
+import { useThemeStore } from "../stores/theme";
 import LyricsSettings from "../components/LyricsSettings.vue";
 import DesktopLyricSettings from "../components/DesktopLyricSettings.vue";
 import pkg from "../../package.json";
 
 const theme = defineModel<Theme>("theme", { required: true });
-const accent = defineModel<Accent>("accent", { required: true });
 const emit = defineEmits<{ sponsor: []; sources: []; themes: []; friendlyError: [error: unknown] }>();
+const themeStore = useThemeStore();
+/** Packs may also pin a single mode; disable the unsupported toggle. */
+function modeSupported(next: Theme) {
+  const pack = themeStore.appliedPack;
+  return !pack || !!pack.variants[next];
+}
+function accentTitle(item: { key?: string; name?: string }) {
+  return item.key ? t(item.key) : (item.name ?? "");
+}
 const { t, locale } = useI18n();
 const appVersion = pkg.version;
 /** Settings categories. Only the active panel is shown, so the page stays
@@ -340,11 +348,14 @@ button.text-dim:hover:not(:disabled) {
           <div class="grid gap-5">
             <div class="flex items-center justify-between gap-4">
               <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("theme.label") }}</span>
-              <div class="ak-segment inline-flex border border-line"><button type="button" class="flex h-9 items-center gap-2 px-3 text-[13px] font-semibold uppercase tracking-[0.2em]" :class="theme === 'light' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme = 'light'"><Sun :size="14" />{{ t("theme.light") }}</button><button type="button" class="flex h-9 items-center gap-2 border-l border-line px-3 text-[13px] font-semibold uppercase tracking-[0.2em]" :class="theme === 'dark' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme = 'dark'"><Moon :size="14" />{{ t("theme.dark") }}</button></div>
+              <div class="ak-segment inline-flex border border-line"><button type="button" :disabled="!modeSupported('light')" :title="modeSupported('light') ? undefined : t('themes.modeUnavailable')" class="flex h-9 items-center gap-2 px-3 text-[13px] font-semibold uppercase tracking-[0.2em] disabled:cursor-not-allowed disabled:opacity-40" :class="theme === 'light' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme = 'light'"><Sun :size="14" />{{ t("theme.light") }}</button><button type="button" :disabled="!modeSupported('dark')" :title="modeSupported('dark') ? undefined : t('themes.modeUnavailable')" class="flex h-9 items-center gap-2 border-l border-line px-3 text-[13px] font-semibold uppercase tracking-[0.2em] disabled:cursor-not-allowed disabled:opacity-40" :class="theme === 'dark' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme = 'dark'"><Moon :size="14" />{{ t("theme.dark") }}</button></div>
             </div>
-            <div class="flex items-center justify-between gap-4">
-              <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("accent.label") }}</span>
-              <div class="flex items-center gap-2"><button v-for="item in accents" :key="item.id" type="button" class="ak-swatch h-5 w-5 border-2 transition-transform hover:scale-110" :style="{ backgroundColor: item.swatch, borderColor: accent === item.id ? 'var(--fg)' : 'transparent' }" :title="t(item.key)" @click="accent = item.id"></button></div>
+            <div class="grid gap-1.5">
+              <div class="flex items-center justify-between gap-4">
+                <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ themeStore.selectedPackAccent ? t("themes.variantLabel") : t("accent.label") }}</span>
+                <div class="flex flex-wrap items-center justify-end gap-2"><button v-for="item in themeStore.accentOptions" :key="item.id" type="button" class="ak-swatch h-5 w-5 border-2 transition-transform hover:scale-110" :style="{ backgroundColor: item.swatch, borderColor: themeStore.activeAccentId === item.id ? 'var(--fg)' : 'transparent' }" :title="accentTitle(item)" @click="themeStore.setAccent(item.id)"></button></div>
+              </div>
+              <p v-if="themeStore.selectedPackAccent" class="text-right text-[11px] leading-relaxed text-dim">{{ t("themes.packAccentsHint", { name: themeStore.appliedPack?.name ?? "" }) }}</p>
             </div>
             <div class="flex items-center justify-between gap-4">
               <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("language.label") }}</span>

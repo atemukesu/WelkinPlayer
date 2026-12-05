@@ -18,6 +18,61 @@
           if (theme === "dark") document.documentElement.classList.add("dark");
           document.documentElement.dataset.accent = accent;
           document.documentElement.lang = locale;
+
+          // Apply the active pack before the bundle loads so the first paint
+          // already uses its tokens and declared accent variant. Pack CSS is
+          // injected later by the store, after the bundled stylesheet.
+          var packId = localStorage.getItem("welkin-theme-pack");
+          if (packId && packId !== "default") {
+            var packs = JSON.parse(localStorage.getItem("welkin-theme-packs") || "[]");
+            var pack = null;
+            for (var index = 0; index < packs.length; index += 1) {
+              if (packs[index] && packs[index].id === packId) pack = packs[index];
+            }
+            if (pack) {
+              var root = document.documentElement;
+              root.dataset.theme = packId;
+              var variants = pack.variants || {};
+              var modeName = theme === "dark" ? "dark" : "light";
+              var tokens = variants[modeName] || variants.light || variants.dark || {};
+              for (var token in tokens) {
+                if (Object.prototype.hasOwnProperty.call(tokens, token) && typeof tokens[token] === "string") {
+                  root.style.setProperty("--" + token, tokens[token]);
+                }
+              }
+
+              var choices = {};
+              try {
+                choices = JSON.parse(localStorage.getItem("welkin-theme-pack-accents") || "{}");
+              } catch (choiceError) {}
+              var declared = Array.isArray(pack.accents) ? pack.accents : [];
+              var chosen = null;
+              for (var accentIndex = 0; accentIndex < declared.length; accentIndex += 1) {
+                if (declared[accentIndex] && declared[accentIndex].id === choices[packId]) chosen = declared[accentIndex];
+              }
+              if (!chosen) {
+                for (var defaultIndex = 0; defaultIndex < declared.length; defaultIndex += 1) {
+                  if (declared[defaultIndex] && declared[defaultIndex].id === pack.defaultAccent) chosen = declared[defaultIndex];
+                }
+              }
+              if (!chosen && declared.length) chosen = declared[0];
+              if (chosen) {
+                var accentVariants = chosen.variants || {};
+                var accentTokens = accentVariants[modeName] || {};
+                for (var accentToken in accentTokens) {
+                  if (Object.prototype.hasOwnProperty.call(accentTokens, accentToken) && typeof accentTokens[accentToken] === "string") {
+                    root.style.setProperty("--" + accentToken, accentTokens[accentToken]);
+                  }
+                }
+                if (!accentTokens.accent && typeof chosen.swatch === "string") {
+                  root.style.setProperty("--accent", chosen.swatch);
+                }
+                if (!accentTokens["accent-fg"] && typeof chosen.foreground === "string") {
+                  root.style.setProperty("--accent-fg", chosen.foreground);
+                }
+              }
+            }
+          }
         } catch (error) {
           document.documentElement.dataset.accent = "amber";
         }

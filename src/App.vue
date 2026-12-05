@@ -430,7 +430,7 @@ listen<TransitionStatus>("playback:transition", (event) => {
   <Transition name="info"><LyricsEditorView v-if="view === 'lyrics-edit' && editingLyricsTrack" :path="editingLyricsTrack.path ?? null" :source-id="editingLyricsTrack.sourceId" @back="closeOverlay" @friendly-error="showError" /></Transition>
   <Transition name="info"><TrackEditorView v-if="view === 'track-edit' && editingTrack" :path="editingTrack.path ?? null" :source-id="editingTrack.sourceId" @back="closeOverlay" @friendly-error="showError" /></Transition>
   <Transition name="info"><SponsorView v-if="view === 'sponsor'" @back="closeOverlay" /></Transition>
-  <SetupWizard v-if="booted && profile.firstRun" v-model:theme="appearance.mode" v-model:accent="appearance.accent" @finish="onWizardFinish" />
+  <SetupWizard v-if="booted && profile.firstRun" v-model:theme="appearance.mode" @finish="onWizardFinish" />
   <div class="flex h-screen flex-col overflow-hidden bg-bg text-fg" :class="booted ? '' : 'opacity-0'">
     <AppNavigation placement="header" :active-view="baseView" :active-playlist-id="playlistFilter" :active-artist="artistFilter" :active-album="albumFilter" :active-source="sourceFilter" @navigate="navigate" @create-playlist="createPlaylist" @open-playlist="openUserPlaylist" />
     <div class="relative flex min-h-0 flex-1">
@@ -451,7 +451,7 @@ listen<TransitionStatus>("playback:transition", (event) => {
           <DownloadedView v-else-if="baseView === 'downloaded'" key="downloaded" @open-artist="openArtist" @open-album="openAlbum" />
           <PlaylistEditorView v-else-if="baseView === 'playlist-new'" key="playlist-new" :playlist-id="editingPlaylist" @done="onPlaylistSaved" @deleted="onPlaylistDeleted" @cancel="onPlaylistEditorCancel" />
           <ThemesView v-else-if="baseView === 'themes'" key="themes" @back="closeThemeView" @friendly-error="showError" />
-          <SettingsView v-else key="settings" v-model:theme="appearance.mode" v-model:accent="appearance.accent" @themes="openThemeView('settings')" @sponsor="navigate('sponsor')" @sources="openSourceConfig('settings')" @friendly-error="showError" />
+          <SettingsView v-else key="settings" v-model:theme="appearance.mode" @themes="openThemeView('settings')" @sponsor="navigate('sponsor')" @sources="openSourceConfig('settings')" @friendly-error="showError" />
         </Transition>
       </main>
       <Transition name="queue-panel"><div v-if="showQueue" class="absolute inset-y-0 right-0 z-20 w-80 border-l border-line bg-surface"><QueuePanel @close="closeQueue" /></div></Transition>

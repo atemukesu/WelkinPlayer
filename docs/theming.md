@@ -27,7 +27,7 @@ Welkin 的主题系统遵循以下原则：
 
 1. **组件不写死颜色**：界面颜色一律来自 CSS 令牌，方便统一换肤。
 2. **令牌分层**：语义令牌可以被主题包覆盖；组件令牌由语义令牌派生，不允许主题包直接改写。
-3. **强调色归用户所有**：浅色 / 暗色与强调色是每台设备的偏好，主题包不能覆盖用户的强调色选择。
+3. **强调色归用户所有，主题包可提供变体**：浅色 / 暗色与强调色是每台设备的偏好。主题包可以声明自己的主题色变体，但选择权仍在用户；切回内置主题时恢复用户原先的内置强调色。
 4. **主题包按设备保存**：主题不会写入跨设备同步的 profile，避免一台设备的外观影响另一台。
 5. **受控逃生口**：主题包可以携带自定义 CSS，但安装前必须展示作者信息与安全警告，并由用户明确确认。
 6. **向后兼容**：继续使用 `welkin-theme`、`welkin-accent` 两个旧存储键，旧版本留下的设置可以无缝读取。
@@ -79,18 +79,20 @@ Welkin 的主题系统遵循以下原则：
 
 ```ts
 interface ThemeAppearance {
-  mode: "light" | "dark";   // 界面亮度
-  accent: Accent;           // 强调色，用户选择
-  theme?: ThemeManifest | null; // 当前主题包，null 表示内置主题
+  mode: "light" | "dark";                   // 界面亮度
+  accent: Accent;                           // 内置强调色；主题包声明变体时作为回退
+  theme?: ThemeManifest | null;             // 当前主题包，null 表示内置主题
+  accentDefinition?: ThemeAccentDefinition | null; // 主题包声明的当前主题色变体
 }
 ```
 
 ### 3.1 生效顺序
 
 1. `:root` 与 `.dark` 提供内置语义令牌。
-2. 主题包的令牌以 **内联自定义属性** 写到 `<html>` 上，优先级高于内置样式。
-3. 强调色由 `html[data-accent="..."]` 规则提供，主题包不能覆盖。
-4. 组件令牌与媒体令牌从语义令牌派生，自动跟随主题包变化。
+2. 主题包的 `variants` 令牌以 **内联自定义属性** 写到 `<html>` 上，优先级高于内置样式。
+3. 如果主题包声明了 `accents`，用户选择的变体会把 `--accent` / `--accent-fg`（以及该变体声明的其它令牌）内联写入 `<html>`，同样优先于内置规则。
+4. 没有主题包变体时，强调色由 `html[data-accent="..."]` 规则提供。
+5. 组件令牌与媒体令牌从语义令牌派生，自动跟随主题包变化。
 
 ### 3.2 状态标记
 
@@ -99,7 +101,7 @@ interface ThemeAppearance {
 | 标记 | 示例 | 含义 |
 | --- | --- | --- |
 | `html.dark` | 有 / 无 | 暗色模式 |
-| `html[data-accent]` | `data-accent="cyan"` | 当前强调色 |
+| `html[data-accent]` | `data-accent="cyan"` | 当前内置强调色；主题包变体会以内联 `--accent` 覆盖显示值 |
 | `html[data-theme]` | `data-theme="midnight-ink"` | 当前主题包 id；内置主题时移除 |
 
 主题包的自定义 CSS 可以用 `html[data-theme="你的-id"]` 限定作用范围，避免影响其他主题。
@@ -111,10 +113,10 @@ interface ThemeAppearance {
 令牌分为四层：
 
 ```
-语义令牌（可被主题包覆盖）
+语义令牌（可被主题包的 variants 覆盖）
   └─ 组件令牌（由语义令牌派生）
        └─ 媒体令牌（封面之上固定可读）
-强调色令牌（用户选择，主题包不可覆盖）
+强调色令牌（内置主题下由用户选择；主题包可声明自己的变体）
 ```
 
 ### 4.1 语义令牌
@@ -146,13 +148,15 @@ interface ThemeAppearance {
 
 > 状态色在暗色模式下沿用浅色定义，是因为这些颜色本身在深色背景上仍然可读；主题包可以按需覆盖。
 
-### 4.2 强调色令牌（主题包不可覆盖）
+### 4.2 强调色令牌
 
-| 令牌 | 说明 |
-| --- | --- |
-| `--accent` | 当前强调色 |
-| `--accent-fg` | 强调色上的文字颜色 |
-| `--accent-soft` | 强调色的半透明版本 |
+| 令牌 | 说明 | 主题包能否覆盖 |
+| --- | --- | --- |
+| `--accent` | 当前强调色 | 仅能通过 `accents[].variants` 覆盖 |
+| `--accent-fg` | 强调色上的文字颜色 | 仅能通过 `accents[].variants` 覆盖 |
+| `--accent-soft` | 强调色的半透明版本 | 自动由 `--accent` 派生，无需覆盖 |
+
+内置主题下，六个强调色由用户在界面中选择。启用声明了 `accents` 的主题包后，主题色选项会切换为该包声明的变体；切回内置主题时，会恢复用户原先选择的内置强调色。
 
 内置强调色：
 
@@ -289,57 +293,111 @@ my-theme.zip
 
 | 字段 | 类型 | 必需 | 说明 |
 | --- | --- | --- | --- |
-| `schemaVersion` | `1` | 否 | 省略时按 `1` 处理；其他值会被拒绝 |
+| `schemaVersion` | `1` \| `2` | 否 | 省略时按 `1` 处理；`1` 会被规范化为 `2`，其他值会被拒绝 |
 | `id` | `string` | 是 | 稳定标识；小写，匹配 `^[a-z0-9][a-z0-9._-]*$`，最长 64；`default` 为保留值 |
 | `name` | `string` | 是 | 显示名称，最长 80 |
 | `author` | `string` | 否 | 作者，最长 80；安装前会展示 |
 | `version` | `string` | 否 | 版本号，最长 80 |
 | `description` | `string` | 否 | 描述，最长 512 |
 | `homepage` | `string` | 否 | 主页链接，最长 2048；安装前可点击打开 |
+| `category` | `string` | 否 | 描述性主题类别，最长 40；显示在主题卡片与安装确认框中，不影响行为 |
 | `variants` | `object` | 是 | 至少包含 `light` 或 `dark` 之一 |
 | `variants.light` | `object` | 否 | 浅色令牌集合，不能为空对象 |
 | `variants.dark` | `object` | 否 | 暗色令牌集合，不能为空对象 |
+| `accents` | `array` | 否 | 主题包声明的主题色变体，最多 16 个 |
+| `defaultAccent` | `string` | 否 | 默认主题色变体 id，必须存在于 `accents` 中；省略时使用第一个 |
 | `css` | `string` | 否 | 自定义 CSS，最大 256 KiB |
 
-### 5.3 `variants` 与模式回退
+### 5.3 主题色变体（`accents`）
+
+主题包可以在 `accents` 中声明自己的主题色。启用该主题包后，**设置 → 外观** 与主题管理页的主题色选项会从内置六色切换为该包声明的变体。声明这些字段时建议将 `schemaVersion` 设为 `2`；省略或设为 `1` 仍会被接受并规范化。
+
+```json
+{
+  "defaultAccent": "apple-red",
+  "accents": [
+    {
+      "id": "apple-red",
+      "name": "Apple Red",
+      "swatch": "#fa2d48",
+      "foreground": "#ffffff",
+      "variants": {
+        "dark": {
+          "accent": "#ff453a",
+          "accent-fg": "#ffffff"
+        }
+      }
+    }
+  ]
+}
+```
+
+字段说明：
+
+| 字段 | 类型 | 必需 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 是 | 在主题包内唯一；格式与主题 `id` 相同，最长 64 |
+| `name` | `string` | 是 | 显示名称，最长 80 |
+| `swatch` | `string` | 是 | 色板预览色，也是未提供变体覆盖时的 `--accent` 值 |
+| `foreground` | `string` | 是 | 色板上的文字颜色，也是未提供变体覆盖时的 `--accent-fg` 值 |
+| `variants.light` | `object` | 否 | 浅色模式覆盖，不能为空对象 |
+| `variants.dark` | `object` | 否 | 暗色模式覆盖，不能为空对象 |
+
+行为规则：
+
+- `variants.<mode>` 可以覆盖任意语义令牌，以及 `accent` / `accent-fg`。这让同一个主题色可以针对暗色背景微调明度。
+- 未在变体中提供的令牌会沿用主题包的基础 `variants`。
+- 主题色选择会按主题包分别保存（`welkin-theme-pack-accents`），重新启用该包时恢复上次选择。
+- 主题包没有声明 `accents` 时，继续显示内置六色，行为与旧版本一致。
+- 删除主题包会同时清除它保存的主题色选择。
+
+### 5.4 `variants` 与模式回退
 
 - 只提供 `dark` 的主题包：启用时会自动切换到暗色模式。
 - 只提供 `light` 的主题包：启用时会自动切换到浅色模式。
 - 两者都提供：保持用户当前模式。
 - 如果用户在启用后手动切换到主题包不支持的模式，会回退使用另一个可用变体的令牌，界面不会崩溃。
 
-### 5.4 令牌值
+### 5.5 令牌值
 
 - 每个值必须是非空字符串。
 - 值会通过 CSSOM 的 `setProperty` 写入，不会做字符串拼接，因此不存在 CSS 注入问题。
 - 建议使用合法 CSS 颜色或 `color-mix()`；无效值会被浏览器忽略。
 
-### 5.5 校验与限制
+### 5.6 校验与限制
 
 | 项目 | 限制 |
 | --- | --- |
 | 清单 JSON | 必须是对象 |
-| `schemaVersion` | 目前只支持 `1` |
+| `schemaVersion` | 支持 `1`（规范化为 `2`）与 `2` |
 | `id` | 必填，格式见上；不能是 `default` |
 | `name` | 必填，非空，最长 80 |
+| `category` | 可选，非空字符串，最长 40 |
 | 令牌名 | 必须在白名单内 |
 | 令牌值 | 必须是非空字符串 |
 | 变体 | `light` / `dark` 至少一个，且每个变体不能为空 |
+| 主题色数量 | 最多 16 个，id 不能重复 |
+| 主题色 id | 与主题 `id` 规则相同 |
+| 主题色名称 | 必填，最长 80 |
+| `swatch` / `foreground` | 必填，非空，最长 64 |
+| 主题色变体 | 可覆盖语义令牌与 `accent` / `accent-fg`；每个变体不能为空 |
+| `defaultAccent` | 必须匹配已声明的主题色 id |
 | CSS | 字符串，最大 256 KiB |
 | 单个文件大小 | 最大 8 MiB |
 | ZIP 压缩方式 | 仅 store（0）与 deflate（8）；不支持 zip64 |
 
-### 5.6 完整示例
+### 5.7 完整示例
 
 `theme.json`：
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "midnight-ink",
   "name": "Midnight Ink",
   "author": "Example Author",
   "version": "1.0.0",
+  "category": "minimal",
   "description": "A cold, low-contrast dark theme with a warm paper-white light variant.",
   "homepage": "https://example.com/midnight-ink",
   "variants": {
@@ -376,6 +434,27 @@ my-theme.zip
       "info": "#6aa1ff"
     }
   },
+  "defaultAccent": "ink-blue",
+  "accents": [
+    {
+      "id": "ink-blue",
+      "name": "Ink Blue",
+      "swatch": "#6aa1ff",
+      "foreground": "#0b1220",
+      "variants": {
+        "light": {
+          "accent": "#3d7dff",
+          "accent-fg": "#ffffff"
+        }
+      }
+    },
+    {
+      "id": "paper-warm",
+      "name": "Paper Warm",
+      "swatch": "#c9a227",
+      "foreground": "#101216"
+    }
+  ],
   "css": "html[data-theme=\"midnight-ink\"] .ak-frame { border-radius: 2px; }"
 }
 ```
@@ -392,14 +471,15 @@ html[data-theme="midnight-ink"] .amll-page {
 }
 ```
 
-### 5.7 制作步骤
+### 5.8 制作步骤
 
 1. 新建目录，例如 `midnight-ink/`。
-2. 创建 `theme.json`，填写 `id`、`name`、`variants`。
-3. 如果需要额外样式，创建 `theme.css`，并尽量用 `html[data-theme="你的-id"]` 限定作用范围。
-4. 将两个文件打包为 `midnight-ink.zip`，或直接使用 `theme.json`。
-5. 打开 **设置 → 外观 → 管理主题 → 安装主题包**，选择文件并确认安全提示。
-6. 在浅色和暗色模式下分别检查文字对比度、按钮、菜单、播放页与设置页。
+2. 创建 `theme.json`，填写 `id`、`name`、`category` 与 `variants`。
+3. 如果需要自己的主题色，在 `accents` 中声明变体，并用 `defaultAccent` 指定默认项。
+4. 如果需要额外样式，创建 `theme.css`，并尽量用 `html[data-theme="你的-id"]` 限定作用范围。
+5. 将两个文件打包为 `midnight-ink.zip`，或直接使用 `theme.json`。
+6. 打开 **设置 → 外观 → 管理主题 → 安装主题包**，选择文件并确认安全提示。
+7. 在浅色和暗色模式下分别检查每个主题色变体、文字对比度、按钮、菜单、播放页与设置页。
 
 可参考完整示例：[`example/themes/apple-music/`](../example/themes/apple-music/)。打包脚本见 [`example/themes/package.py`](../example/themes/package.py)。
 
@@ -449,7 +529,7 @@ html[data-theme="midnight-ink"] .amll-page {
 选择文件
   → 读取 .json / .zip
   → 解析清单
-  → 校验 schema、id、name、令牌、CSS 大小
+  → 校验 schema、id、name、令牌、主题色变体、CSS 大小
   → 展示作者信息与安全警告
   → 用户确认
   → 写入已安装列表
@@ -465,8 +545,9 @@ html[data-theme="midnight-ink"] .amll-page {
 ### 7.3 激活
 
 - 激活主题包时，如果当前模式不被支持，会自动切换到可用模式。
+- 主题包声明了 `accents` 时，主题色选择器切换为该包的变体；未声明时继续使用内置六色。
 - 激活内置主题不会删除已安装的主题包，只是不再应用它们。
-- 切换强调色不会取消当前主题包；强调色始终由用户控制。
+- 切换主题色不会取消当前主题包；主题包声明的选择按主题分别保存。
 
 ### 7.4 删除
 
@@ -478,11 +559,11 @@ html[data-theme="midnight-ink"] .amll-page {
 
 应用启动时：
 
-1. `index.html` 的预启动脚本先根据 `welkin-theme` / `welkin-accent` 设置首屏配色。
-2. Pinia 主题 store 读取 `welkin-theme-pack` 与 `welkin-theme-packs`。
-3. 如果当前主题包仍然存在，则应用其令牌与 CSS；否则回退到内置主题并修正存储值。
+1. `index.html` 的预启动脚本先读取 `welkin-theme` / `welkin-accent`，并尝试应用当前主题包的令牌与已保存的主题色变体，尽量让首屏直接使用正确配色。
+2. Pinia 主题 store 读取 `welkin-theme-pack` 与 `welkin-theme-packs`，重新校验已安装清单。
+3. 如果当前主题包仍然存在，则应用其令牌、主题色变体与 CSS；否则回退到内置主题并修正存储值。
 
-> 由于首屏脚本只读取内置主题与强调色，使用主题包时可能会看到极短暂的内置配色，随后被主题包覆盖。
+> 预启动脚本只做最小化解析；清单损坏或校验失败时，store 会修正状态。若主题包携带自定义 CSS，首屏可能短暂缺少这些样式，随后补齐。
 
 ---
 
@@ -494,6 +575,7 @@ html[data-theme="midnight-ink"] .amll-page {
 | `welkin-accent` | 强调色 id | 旧键，保持兼容 |
 | `welkin-theme-pack` | 当前主题包 id 或 `"default"` | 新增 |
 | `welkin-theme-packs` | 已安装主题包清单数组的 JSON | 新增 |
+| `welkin-theme-pack-accents` | 每个主题包上次选择的主题色 id，JSON 对象 | 新增 |
 
 说明：
 
@@ -526,12 +608,14 @@ type Accent = "amber" | "orange" | "cyan" | "red" | "green" | "blue";
 
 const accents: readonly AccentDefinition[];
 const THEME_TOKEN_NAMES: readonly ThemeToken[];
+const THEME_ACCENT_TOKEN_NAMES: readonly ThemeAccentToken[];
 const DEFAULT_THEME_ID = "default";
 
 const THEME_MODE_STORAGE_KEY = "welkin-theme";
 const ACCENT_STORAGE_KEY = "welkin-accent";
 const THEME_PACK_STORAGE_KEY = "welkin-theme-pack";
 const THEME_PACKS_STORAGE_KEY = "welkin-theme-packs";
+const THEME_PACK_ACCENTS_STORAGE_KEY = "welkin-theme-pack-accents";
 
 function isAccent(value: unknown): value is Accent;
 function readStoredThemeMode(): ThemeMode;
@@ -542,6 +626,8 @@ function parseThemeManifest(raw: unknown): ThemeManifest;
 function parseThemeManifestJson(text: string): ThemeManifest;
 function themeSupportsMode(theme: ThemeManifest, mode: ThemeMode): boolean;
 function themeTokensForMode(theme: ThemeManifest, mode: ThemeMode): ThemeTokens | undefined;
+function themeDefaultAccent(theme: ThemeManifest): ThemeAccentDefinition | undefined;
+function themeAccentById(theme: ThemeManifest, id: string | undefined): ThemeAccentDefinition | undefined;
 
 function applyThemeAppearance(appearance: ThemeAppearance, root?: HTMLElement): void;
 ```
@@ -550,18 +636,32 @@ function applyThemeAppearance(appearance: ThemeAppearance, root?: HTMLElement): 
 
 ```ts
 interface ThemeManifest {
-  schemaVersion: 1;
+  schemaVersion: 2; // v1 清单读入后也会规范化为 2
   id: string;
   name: string;
   author?: string;
   version?: string;
   description?: string;
   homepage?: string;
+  category?: string;
   variants: {
     light?: Partial<Record<ThemeToken, string>>;
     dark?: Partial<Record<ThemeToken, string>>;
   };
+  accents?: ThemeAccentDefinition[];
+  defaultAccent?: string;
   css?: string;
+}
+
+interface ThemeAccentDefinition {
+  id: string;
+  name: string;
+  swatch: string;
+  foreground: string;
+  variants?: {
+    light?: Partial<Record<ThemeToken | "accent" | "accent-fg", string>>;
+    dark?: Partial<Record<ThemeToken | "accent" | "accent-fg", string>>;
+  };
 }
 ```
 
@@ -581,12 +681,18 @@ function readThemePackFile(file: File): Promise<ThemeManifest>;
 const theme = useThemeStore();
 
 theme.mode;            // "light" | "dark"
-theme.accent;          // Accent
+theme.accent;          // 内置强调色
 theme.packs;           // ThemeManifest[]
 theme.activeId;        // 当前主题包 id 或 "default"
 theme.activePack;      // 当前主题包或 null
 theme.isDefaultActive; // 是否使用内置主题
 
+theme.selectedPackAccent; // 当前主题包选中的变体或 null
+theme.accentOptions;      // 当前应展示的主题色选项（内置或主题包声明）
+theme.activeAccentId;     // 当前高亮的主题色 id
+
+theme.setAccent(id);                    // 选择内置强调色或主题包变体
+theme.accentForPack(id);                // 查询某主题包会使用的变体
 theme.installPack(manifest, activate?); // 安装 / 覆盖
 theme.uninstallPack(id);                // 删除
 theme.activatePack(id);                 // 激活
@@ -606,12 +712,14 @@ theme.apply();                          // 手动重新应用
 
 > 注意：组件令牌与媒体令牌故意不加入 `THEME_TOKEN_NAMES`，以免主题包破坏组件一致性。
 
-### 9.6 新增一个强调色
+### 9.6 新增一个内置强调色
 
 1. 在 `src/lib/theme.ts` 的 `Accent` 类型与 `accents` 数组中加入 id、色值、前景色、i18n key。
 2. 在 `src/style.css` 中加入 `html[data-accent="your-id"] { ... }`。
 3. 在 `src/i18n.ts` 的中英文 `accent` 块中加入名称。
 4. 更新 `index.html` 首屏脚本中的强调色规则（如需要）。
+
+> 如果只是某个主题包需要额外颜色，不需要修改应用源码；在清单的 `accents` 中声明即可。
 
 ---
 
@@ -638,6 +746,12 @@ theme.apply();                          // 手动重新应用
 - 确认令牌名拼写正确；拼错的令牌会导致安装失败，而不是静默忽略。
 - 检查是否有自定义 CSS 覆盖了目标元素。
 
+### 主题已启用但主题色选项没变化
+
+- 确认主题包声明了 `accents`；没有声明时继续显示内置六色。
+- 确认主题色变体 id 唯一，且 `defaultAccent` 指向已声明的 id，否则安装会失败。
+- 主题色选择按主题包保存；切回该包时会恢复上次选择。
+
 ### 自定义 CSS 影响了其他主题
 
 - 使用 `html[data-theme="your-id"]` 限定选择器。
@@ -648,9 +762,9 @@ theme.apply();                          // 手动重新应用
 - `localStorage` 可能因隐私模式、存储配额或手动清理而不可用。
 - 主题包越大，越容易触及配额；可删除不用的主题包后重新安装。
 
-### 首屏短暂显示内置配色
+### 首屏样式与自定义 CSS
 
-这是预期行为：`index.html` 的预启动脚本只读取内置主题与强调色，主题包令牌会在 Vue 启动后应用。
+`index.html` 的预启动脚本会尽量提前应用当前主题包的令牌与主题色变体，减少首屏闪烁；但主题包携带的 **自定义 CSS** 会在 Vue 启动后注入，因此复杂样式仍可能晚一帧出现。如果首屏完全使用了内置配色，请检查 `localStorage` 中的主题包清单是否损坏或已被清理。
 
 ---
 
@@ -661,13 +775,14 @@ theme.apply();                          // 手动重新应用
 主题包不能：
 
 - 执行 JavaScript
-- 覆盖用户的强调色
+- 覆盖用户的内置强调色选择（只能提供自己的主题色变体）
 - 写入跨设备同步的 profile
 - 在未确认的情况下被安装
 
 主题包可以：
 
 - 覆盖语义颜色令牌
+- 声明自己的主题色变体与类别
 - 注入自定义 CSS
 - 通过 CSS 加载外部资源（这是主要风险来源）
 
@@ -680,6 +795,7 @@ theme.apply();                          // 手动重新应用
 - 令牌定义与浅色 / 暗色 / 强调色体系
 - 主题管理页面与设置入口
 - JSON / ZIP 主题包解析、校验与安装
+- 主题包声明主题色变体、默认变体与类别
 - 作者信息与安全警告
 - 主题包 CSS 注入与清理
 - 本地持久化与损坏数据容错

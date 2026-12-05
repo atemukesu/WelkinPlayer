@@ -8,7 +8,6 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowLeft, Check, Download, ExternalLink, Moon, Package, Palette, ShieldAlert, Sun, Trash2, User } from "@lucide/vue";
-import { accents } from "../lib/theme";
 import { themeTokensForMode } from "../lib/theme";
 import type { ThemeManifest } from "../lib/theme";
 import { readThemePackFile } from "../lib/themePack";
@@ -77,6 +76,21 @@ function modeLabel(manifest: ThemeManifest): string {
   if (manifest.variants.light && manifest.variants.dark) return t("themes.bothModes");
   return manifest.variants.dark ? t("themes.darkOnly") : t("themes.lightOnly");
 }
+
+/** Packs may pin a single mode; disable the unsupported toggle. */
+function modeSupported(next: "light" | "dark") {
+  const pack = theme.appliedPack;
+  return !pack || !!pack.variants[next];
+}
+
+function accentTitle(item: { key?: string; name?: string }) {
+  return item.key ? t(item.key) : (item.name ?? "");
+}
+
+/** Preview colour for a pack card: its selected/default accent, or current accent. */
+function packAccentSwatch(pack: ThemeManifest): string {
+  return theme.accentForPack(pack.id)?.swatch ?? "var(--accent)";
+}
 </script>
 
 <template>
@@ -100,15 +114,18 @@ function modeLabel(manifest: ThemeManifest): string {
         <div class="flex items-center justify-between gap-4">
           <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("theme.label") }}</span>
           <div class="ak-segment inline-flex border border-line">
-            <button type="button" class="flex h-9 items-center gap-2 px-3 text-[13px] font-semibold uppercase tracking-[0.2em]" :class="theme.mode === 'light' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme.mode = 'light'"><Sun :size="14" />{{ t("theme.light") }}</button>
-            <button type="button" class="flex h-9 items-center gap-2 border-l border-line px-3 text-[13px] font-semibold uppercase tracking-[0.2em]" :class="theme.mode === 'dark' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme.mode = 'dark'"><Moon :size="14" />{{ t("theme.dark") }}</button>
+            <button type="button" :disabled="!modeSupported('light')" :title="modeSupported('light') ? undefined : t('themes.modeUnavailable')" class="flex h-9 items-center gap-2 px-3 text-[13px] font-semibold uppercase tracking-[0.2em] disabled:cursor-not-allowed disabled:opacity-40" :class="theme.mode === 'light' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme.mode = 'light'"><Sun :size="14" />{{ t("theme.light") }}</button>
+            <button type="button" :disabled="!modeSupported('dark')" :title="modeSupported('dark') ? undefined : t('themes.modeUnavailable')" class="flex h-9 items-center gap-2 border-l border-line px-3 text-[13px] font-semibold uppercase tracking-[0.2em] disabled:cursor-not-allowed disabled:opacity-40" :class="theme.mode === 'dark' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme.mode = 'dark'"><Moon :size="14" />{{ t("theme.dark") }}</button>
           </div>
         </div>
-        <div class="flex items-center justify-between gap-4">
-          <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("accent.label") }}</span>
-          <div class="flex items-center gap-2">
-            <button v-for="item in accents" :key="item.id" type="button" class="ak-swatch h-5 w-5 border-2 transition-transform hover:scale-110" :style="{ backgroundColor: item.swatch, borderColor: theme.accent === item.id ? 'var(--fg)' : 'transparent' }" :title="t(item.key)" @click="theme.accent = item.id"></button>
+        <div class="grid gap-1.5">
+          <div class="flex items-center justify-between gap-4">
+            <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ theme.selectedPackAccent ? t("themes.variantLabel") : t("accent.label") }}</span>
+            <div class="flex flex-wrap items-center justify-end gap-2">
+              <button v-for="item in theme.accentOptions" :key="item.id" type="button" class="ak-swatch h-5 w-5 border-2 transition-transform hover:scale-110" :style="{ backgroundColor: item.swatch, borderColor: theme.activeAccentId === item.id ? 'var(--fg)' : 'transparent' }" :title="accentTitle(item)" @click="theme.setAccent(item.id)"></button>
+            </div>
           </div>
+          <p v-if="theme.selectedPackAccent" class="text-right text-[11px] leading-relaxed text-dim">{{ t("themes.packAccentsHint", { name: theme.appliedPack?.name ?? "" }) }}</p>
         </div>
       </div>
     </section>
@@ -158,6 +175,7 @@ function modeLabel(manifest: ThemeManifest): string {
                 <span class="inline-flex items-center gap-1"><User :size="11" />{{ pack.author || t("themes.unknownAuthor") }}</span>
                 <span v-if="pack.version">v{{ pack.version }}</span>
                 <span class="border border-line px-1.5 py-0.5">{{ modeLabel(pack) }}</span>
+                <span v-if="pack.category" class="border border-line px-1.5 py-0.5">{{ pack.category }}</span>
               </p>
             </div>
             <span v-if="theme.activeId === pack.id" class="flex shrink-0 items-center gap-1 bg-accent px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-accent-fg"><Check :size="12" />{{ t("themes.active") }}</span>
@@ -170,7 +188,7 @@ function modeLabel(manifest: ThemeManifest): string {
             <span class="h-7 flex-1 border" :style="{ backgroundColor: tokensFor(pack).surface || 'var(--surface)', borderColor: tokensFor(pack).line || 'var(--line)' }"></span>
             <span class="h-7 flex-1 border" :style="{ backgroundColor: tokensFor(pack).elevated || 'var(--elevated)', borderColor: tokensFor(pack).line || 'var(--line)' }"></span>
             <span class="h-7 flex-1 border" :style="{ backgroundColor: tokensFor(pack).fg || 'var(--fg)', borderColor: tokensFor(pack).line || 'var(--line)' }"></span>
-            <span class="h-7 flex-1 border" :style="{ backgroundColor: accents.find((item) => item.id === theme.accent)?.swatch || 'var(--accent)', borderColor: tokensFor(pack).line || 'var(--line)' }"></span>
+            <span class="h-7 flex-1 border" :style="{ backgroundColor: packAccentSwatch(pack), borderColor: tokensFor(pack).line || 'var(--line)' }"></span>
           </div>
 
           <p v-if="pack.css" class="mt-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-warning"><ShieldAlert :size="12" />{{ t("themes.containsCss") }}</p>
@@ -210,6 +228,8 @@ function modeLabel(manifest: ThemeManifest): string {
               <dl class="grid gap-2 text-[13px]">
                 <div class="flex items-baseline justify-between gap-4 border-b border-line pb-2"><dt class="shrink-0 font-semibold uppercase tracking-[0.14em] text-dim">{{ t("themes.author") }}</dt><dd class="min-w-0 truncate text-right text-fg">{{ pending.author || t("themes.unknownAuthor") }}</dd></div>
                 <div v-if="pending.version" class="flex items-baseline justify-between gap-4 border-b border-line pb-2"><dt class="shrink-0 font-semibold uppercase tracking-[0.14em] text-dim">{{ t("themes.version") }}</dt><dd class="min-w-0 truncate text-right text-fg">{{ pending.version }}</dd></div>
+                <div v-if="pending.category" class="flex items-baseline justify-between gap-4 border-b border-line pb-2"><dt class="shrink-0 font-semibold uppercase tracking-[0.14em] text-dim">{{ t("themes.category") }}</dt><dd class="min-w-0 truncate text-right text-fg">{{ pending.category }}</dd></div>
+                <div v-if="pending.accents?.length" class="flex items-baseline justify-between gap-4 border-b border-line pb-2"><dt class="shrink-0 font-semibold uppercase tracking-[0.14em] text-dim">{{ t("themes.variants") }}</dt><dd class="min-w-0 truncate text-right text-fg">{{ t("themes.accentCount", { count: pending.accents.length }) }}</dd></div>
                 <div v-if="pending.homepage" class="flex items-baseline justify-between gap-4 border-b border-line pb-2"><dt class="shrink-0 font-semibold uppercase tracking-[0.14em] text-dim">{{ t("themes.homepage") }}</dt><dd class="min-w-0 truncate text-right"><a class="text-accent hover:underline" :href="pending.homepage" target="_blank" rel="noreferrer noopener" @click.prevent="openUrl(pending.homepage!)">{{ pending.homepage }}</a></dd></div>
               </dl>
               <p v-if="pending.description" class="mt-4 text-sm leading-relaxed text-muted">{{ pending.description }}</p>

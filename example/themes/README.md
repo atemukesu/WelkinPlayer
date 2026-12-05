@@ -18,6 +18,8 @@ example/themes/
 非官方 Apple Music 风格主题，包含：
 
 - 浅色 `#f5f5f7` / 纯白面板，暗色纯黑 / 石墨面板
+- 声明 Apple 风格主题色变体：红、粉、蓝、绿、橙、紫，并包含暗色模式专用色值
+- 声明 `category` 主题类别，便于在主题管理中识别
 - Apple 系统字体优先（SF Pro / Helvetica Neue），回退到应用字体
 - 圆角卡片、胶囊按钮、圆角菜单与浮层
 - 圆角复选框 / 胶囊开关 / 圆形强调色色板 / 圆角分段控件
@@ -37,9 +39,18 @@ example/themes/
 也可以先进入 `apple-music/`，把 `theme.json` 与 `theme.css` 一起压缩为 zip 后安装。
 应用不接受未打包的 `theme.css`，因为单个 `.json` 清单只能通过内联 `css` 字段携带样式。
 
-### 推荐设置
+### 主题色变体
 
-主题不会覆盖用户的强调色。想要更接近 Apple Music 的效果，可以在主题管理页把强调色切换为 **赤（Red）**。
+主题包在 `accents` 中声明了自己的主题色。启用该主题后，**设置 → 外观** 与主题管理页的主题色选项会从内置六色切换为：
+
+- Apple Red（默认）
+- Apple Pink
+- Apple Blue
+- Apple Green
+- Apple Orange
+- Apple Purple
+
+每个主题包会分别记住上次选择的主题色；切回内置主题时仍使用原有的内置强调色。
 
 ### 修改与重新打包
 
@@ -54,9 +65,10 @@ python3 package.py
 ## 制作自己的主题
 
 1. 复制 `apple-music/` 为新的目录，例如 `my-theme/`。
-2. 修改 `theme.json` 中的 `id`、`name`、`author` 与 `variants`。
-3. 按需修改 `theme.css`，并始终用 `html[data-theme="你的-id"]` 限定选择器。
-4. 运行 `python3 package.py` 生成 `my-theme.zip`。
-5. 在应用内安装并分别检查浅色 / 暗色模式。
+2. 修改 `theme.json` 中的 `id`、`name`、`author`、`category` 与 `variants`。
+3. 可选：在 `accents` 中声明自己的主题色变体，并用 `defaultAccent` 指定默认项。
+4. 按需修改 `theme.css`，并始终用 `html[data-theme="你的-id"]` 限定选择器。
+5. 运行 `python3 package.py` 生成 `my-theme.zip`。
+6. 在应用内安装并分别检查浅色 / 暗色模式与每个主题色变体。
 
 令牌白名单、字段限制与安全说明见 [主题包规范](../../docs/theming.md#5-主题包规范)。

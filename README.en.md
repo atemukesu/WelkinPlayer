@@ -27,7 +27,7 @@ A cross-platform music player built with [Tauri 3](https://v3.tauri.app/). It re
 - **Rust playback engine**: Symphonia decoding and cpal output (WASAPI / CoreAudio / ALSA on desktop, Oboe / AAudio on Android); WebDAV streams play as they download with accurate seeking, prefetching based on network state, with manual caching.
 - **Cross-device sync**: Nickname, playlists, favorites and playback progress sync to the chosen source.
 - **Library management**: Read and edit metadata/cover art; playback statistics and rankings.
-- **Themes**: Light/dark, multiple accent colors, and installable JSON / ZIP theme packs with optional custom CSS. See the [theme system & theme pack guide](docs/theming.md) (Chinese).
+- **Themes**: Light/dark, multiple accent colors, and installable JSON / ZIP theme packs that can declare their own accent variants, categories, and optional custom CSS. See the [theme system & theme pack guide](docs/theming.md) (Chinese).
 
 ## Tech stack
 

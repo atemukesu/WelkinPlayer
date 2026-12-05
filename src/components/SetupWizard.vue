@@ -8,24 +8,32 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ArrowRight, Check, FolderOpen, HardDrive, LoaderCircle, Palette, Plus, Server, Sparkles, User } from "@lucide/vue";
 import { describeError } from "../api";
-import { accents } from "../lib/app";
-import type { Accent, Theme } from "../lib/app";
+import type { Theme } from "../lib/app";
 import { pushToast } from "../lib/toast";
 import { isAndroid } from "../lib/desktopLyric";
 import { useProfileStore } from "../stores/profile";
 import { useSourcesStore } from "../stores/sources";
+import { useThemeStore } from "../stores/theme";
 import { SOURCE_KINDS } from "../lib/sources";
 import type { SongSource, SourceKind } from "../lib/sources";
 import LayeredSelect from "./LayeredSelect.vue";
 
 const theme = defineModel<Theme>("theme", { required: true });
-const accent = defineModel<Accent>("accent", { required: true });
 const emit = defineEmits<{ finish: [] }>();
 
 const { t } = useI18n();
 const profile = useProfileStore();
 const sources = useSourcesStore();
+const themeStore = useThemeStore();
 const android = isAndroid();
+/** Packs may pin a single mode; disable the unsupported toggle. */
+function modeSupported(next: Theme) {
+  const pack = themeStore.appliedPack;
+  return !pack || !!pack.variants[next];
+}
+function accentTitle(item: { key?: string; name?: string }) {
+  return item.key ? t(item.key) : (item.name ?? "");
+}
 /** Android needs "all files access" before local folders can be listed. */
 const needsFileAccess = computed(() => android && !sources.fileAccessGranted);
 
@@ -248,15 +256,18 @@ onBeforeUnmount(() => {
             <div class="flex items-center justify-between gap-4">
               <span class="text-[13px] font-semibold text-dim">{{ t("theme.label") }}</span>
               <div class="ak-segment inline-flex border border-line">
-                <button type="button" class="h-9 px-4 text-[13px] font-semibold" :class="theme === 'light' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme = 'light'">{{ t("theme.light") }}</button>
-                <button type="button" class="h-9 border-l border-line px-4 text-[13px] font-semibold" :class="theme === 'dark' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme = 'dark'">{{ t("theme.dark") }}</button>
+                <button type="button" :disabled="!modeSupported('light')" :title="modeSupported('light') ? undefined : t('themes.modeUnavailable')" class="h-9 px-4 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-40" :class="theme === 'light' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme = 'light'">{{ t("theme.light") }}</button>
+                <button type="button" :disabled="!modeSupported('dark')" :title="modeSupported('dark') ? undefined : t('themes.modeUnavailable')" class="h-9 border-l border-line px-4 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-40" :class="theme === 'dark' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'" @click="theme = 'dark'">{{ t("theme.dark") }}</button>
               </div>
             </div>
-            <div class="flex items-center justify-between gap-4">
-              <span class="text-[13px] font-semibold text-dim">{{ t("accent.label") }}</span>
-              <div class="flex items-center gap-2">
-                <button v-for="item in accents" :key="item.id" type="button" class="ak-swatch h-6 w-6 border-2 transition-transform hover:scale-110" :style="{ backgroundColor: item.swatch, borderColor: accent === item.id ? 'var(--fg)' : 'transparent' }" :title="t(item.key)" @click="accent = item.id"></button>
+            <div class="grid gap-1.5">
+              <div class="flex items-center justify-between gap-4">
+                <span class="text-[13px] font-semibold text-dim">{{ themeStore.selectedPackAccent ? t("themes.variantLabel") : t("accent.label") }}</span>
+                <div class="flex flex-wrap items-center justify-end gap-2">
+                  <button v-for="item in themeStore.accentOptions" :key="item.id" type="button" class="ak-swatch h-6 w-6 border-2 transition-transform hover:scale-110" :style="{ backgroundColor: item.swatch, borderColor: themeStore.activeAccentId === item.id ? 'var(--fg)' : 'transparent' }" :title="accentTitle(item)" @click="themeStore.setAccent(item.id)"></button>
+                </div>
               </div>
+              <p v-if="themeStore.selectedPackAccent" class="text-right text-[11px] leading-relaxed text-dim">{{ t("themes.packAccentsHint", { name: themeStore.appliedPack?.name ?? "" }) }}</p>
             </div>
           </div>
         </section>

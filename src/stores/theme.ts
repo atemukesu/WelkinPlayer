@@ -10,15 +10,26 @@ import {
   DEFAULT_THEME_ID,
   THEME_MODE_STORAGE_KEY,
   THEME_PACKS_STORAGE_KEY,
+  THEME_PACK_ACCENTS_STORAGE_KEY,
   THEME_PACK_STORAGE_KEY,
+  accents as accentPalette,
   applyThemeAppearance,
+  isAccent,
   parseThemeManifest,
   readStoredAccent,
   readStoredThemeId,
   readStoredThemeMode,
+  themeAccentById,
+  themeDefaultAccent,
   themeSupportsMode,
 } from "../lib/theme";
-import type { Accent, ThemeManifest, ThemeMode } from "../lib/theme";
+import type {
+  Accent,
+  ThemeAccentDefinition,
+  ThemeAccentOption,
+  ThemeManifest,
+  ThemeMode,
+} from "../lib/theme";
 
 /** Read installed packs, discarding entries that no longer validate. */
 function loadPacks(): ThemeManifest[] {
@@ -43,6 +54,23 @@ function loadPacks(): ThemeManifest[] {
   }
 }
 
+/** Read the per-pack accent choices. Unknown/corrupt values fall back silently. */
+function loadAccentChoices(): Record<string, string> {
+  try {
+    const raw: unknown = JSON.parse(
+      localStorage.getItem(THEME_PACK_ACCENTS_STORAGE_KEY) ?? "{}",
+    );
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+    const result: Record<string, string> = {};
+    for (const [key, value] of Object.entries(raw)) {
+      if (typeof value === "string" && value) result[key] = value;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Theme selection and installed theme packs.
  *
@@ -51,9 +79,11 @@ function loadPacks(): ThemeManifest[] {
  */
 export const useThemeStore = defineStore("theme", () => {
   const mode = ref<ThemeMode>(readStoredThemeMode());
+  /** Built-in accent choice. Packs with declared accents use their own instead. */
   const accent = ref<Accent>(readStoredAccent());
   const packs = ref<ThemeManifest[]>(loadPacks());
   const activeId = ref(readStoredThemeId());
+  const accentChoices = ref<Record<string, string>>(loadAccentChoices());
 
   const activePack = computed(() => {
     if (activeId.value === DEFAULT_THEME_ID) return null;
@@ -65,8 +95,42 @@ export const useThemeStore = defineStore("theme", () => {
 
   const isDefaultActive = computed(() => appliedPack.value === null);
 
+  /** Accent selected by the active pack, or null when it declares none. */
+  const selectedPackAccent = computed<ThemeAccentDefinition | null>(() => {
+    const pack = appliedPack.value;
+    if (!pack?.accents?.length) return null;
+    const saved = accentChoices.value[pack.id];
+    return themeAccentById(pack, saved) ?? themeDefaultAccent(pack) ?? null;
+  });
+
+  /** Accent options shown by the appearance UI for the current theme. */
+  const accentOptions = computed<ThemeAccentOption[]>(() => {
+    const pack = appliedPack.value;
+    if (pack?.accents?.length) {
+      return pack.accents.map((item) => ({
+        id: item.id,
+        name: item.name,
+        swatch: item.swatch,
+        foreground: item.foreground,
+      }));
+    }
+    return accentPalette.map((item) => ({
+      id: item.id,
+      key: item.key,
+      swatch: item.swatch,
+      foreground: item.foreground,
+    }));
+  });
+
+  const activeAccentId = computed(() => selectedPackAccent.value?.id ?? accent.value);
+
   function apply() {
-    applyThemeAppearance({ mode: mode.value, accent: accent.value, theme: appliedPack.value });
+    applyThemeAppearance({
+      mode: mode.value,
+      accent: accent.value,
+      theme: appliedPack.value,
+      accentDefinition: selectedPackAccent.value,
+    });
   }
 
   function persist() {
@@ -75,9 +139,28 @@ export const useThemeStore = defineStore("theme", () => {
       localStorage.setItem(ACCENT_STORAGE_KEY, accent.value);
       localStorage.setItem(THEME_PACK_STORAGE_KEY, appliedPack.value?.id ?? DEFAULT_THEME_ID);
       localStorage.setItem(THEME_PACKS_STORAGE_KEY, JSON.stringify(packs.value));
+      localStorage.setItem(THEME_PACK_ACCENTS_STORAGE_KEY, JSON.stringify(accentChoices.value));
     } catch {
       // Storage can be unavailable in private browsing; the session still works.
     }
+  }
+
+  /** Choose an accent from the pack's declared variants, or a built-in one. */
+  function setAccent(id: string) {
+    const pack = appliedPack.value;
+    if (pack?.accents?.length) {
+      if (!pack.accents.some((item) => item.id === id)) return;
+      accentChoices.value = { ...accentChoices.value, [pack.id]: id };
+      return;
+    }
+    if (isAccent(id)) accent.value = id;
+  }
+
+  /** The accent a pack would use, including a previously saved per-pack choice. */
+  function accentForPack(id: string): ThemeAccentDefinition | undefined {
+    const pack = packs.value.find((item) => item.id === id);
+    if (!pack) return undefined;
+    return themeAccentById(pack, accentChoices.value[id]) ?? themeDefaultAccent(pack);
   }
 
   /** Install or replace a pack. Returns the installed manifest. */
@@ -92,6 +175,11 @@ export const useThemeStore = defineStore("theme", () => {
   /** Remove a pack; if it was active, fall back to the built-in palette. */
   function uninstallPack(id: string) {
     packs.value = packs.value.filter((pack) => pack.id !== id);
+    if (accentChoices.value[id] !== undefined) {
+      const next = { ...accentChoices.value };
+      delete next[id];
+      accentChoices.value = next;
+    }
     if (activeId.value === id) activeId.value = DEFAULT_THEME_ID;
   }
 
@@ -127,7 +215,13 @@ export const useThemeStore = defineStore("theme", () => {
     packs,
     activeId,
     activePack,
+    appliedPack,
     isDefaultActive,
+    selectedPackAccent,
+    accentOptions,
+    activeAccentId,
+    accentForPack,
+    setAccent,
     installPack,
     uninstallPack,
     activatePack,

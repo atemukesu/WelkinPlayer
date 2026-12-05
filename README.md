@@ -26,7 +26,7 @@
 - **系统媒体控制**：Windows SMTC、macOS Now Playing、Linux MPRIS、Android MediaSession。
 - **跨设备同步**：昵称、歌单、收藏、播放进度等同步到指定来源。
 - **音乐管理**：元数据/封面读取与编辑、播放统计与排名。
-- **主题**：浅色/深色、多种主题色，以及可安装的 JSON / ZIP 主题包（支持自定义 CSS）。详见 [主题系统与主题包开发指南](docs/theming.md)。
+- **主题**：浅色/深色、多种主题色，以及可安装的 JSON / ZIP 主题包（可声明自己的主题色变体与类别，支持自定义 CSS）。详见 [主题系统与主题包开发指南](docs/theming.md)。
 
 ## 技术栈
 
