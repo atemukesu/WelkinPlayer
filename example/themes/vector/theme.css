@@ -164,6 +164,24 @@ html[data-theme="vector"] ::-webkit-scrollbar-thumb {
   border-radius: 999px;
 }
 
+/* Notifications: instrument-panel cards with a thin accent edge. */
+html[data-theme="vector"] .ak-toast {
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--toast-color) 55%, transparent);
+  box-shadow: 0 22px 44px -24px color-mix(in srgb, var(--shadow) 90%, transparent);
+}
+
+html[data-theme="vector"] .ak-toast::before,
+html[data-theme="vector"] .ak-toast::after {
+  clip-path: none;
+  border-radius: 10px;
+}
+
+html[data-theme="vector"] .ak-toast::after {
+  opacity: 0.22;
+  transform: translate(-4px, -4px);
+}
+
 html[data-theme="vector"] ::selection {
   background: color-mix(in srgb, var(--accent) 26%, transparent);
 }

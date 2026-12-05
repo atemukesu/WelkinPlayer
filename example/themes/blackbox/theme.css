@@ -160,6 +160,23 @@ html[data-theme="blackbox"] ::-webkit-scrollbar-thumb:hover {
   background: var(--accent);
 }
 
+/* Notifications: hard-edged control-panel slips with a mechanical shadow. */
+html[data-theme="blackbox"] .ak-toast {
+  border-radius: 0;
+  border: 2px solid var(--fg);
+  box-shadow: 5px 5px 0 var(--fg);
+}
+
+html[data-theme="blackbox"] .ak-toast::before,
+html[data-theme="blackbox"] .ak-toast::after {
+  clip-path: none;
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] .ak-toast::after {
+  display: none;
+}
+
 html[data-theme="blackbox"] ::selection {
   background: var(--accent);
   color: #0a0a0a;

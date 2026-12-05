@@ -148,6 +148,23 @@ html[data-theme="pressroom"] footer {
   box-shadow: none;
 }
 
+/* Notifications: cut-paper slips with a hard offset print shadow. */
+html[data-theme="pressroom"] .ak-toast {
+  border-radius: 0;
+  border: 1px solid var(--line-strong);
+  box-shadow: 6px 6px 0 color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
+html[data-theme="pressroom"] .ak-toast::before,
+html[data-theme="pressroom"] .ak-toast::after {
+  clip-path: none;
+  border-radius: 0;
+}
+
+html[data-theme="pressroom"] .ak-toast::after {
+  display: none;
+}
+
 html[data-theme="pressroom"] ::selection {
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }

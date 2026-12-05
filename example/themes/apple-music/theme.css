@@ -173,6 +173,22 @@ html[data-theme="apple-music"] img.object-cover {
   border-radius: inherit;
 }
 
+/* Notifications: rounded system-style cards with a soft floating shadow. */
+html[data-theme="apple-music"] .ak-toast {
+  border-radius: 12px;
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--shadow) 85%, transparent);
+}
+
+html[data-theme="apple-music"] .ak-toast::before,
+html[data-theme="apple-music"] .ak-toast::after {
+  clip-path: none;
+  border-radius: 12px;
+}
+
+html[data-theme="apple-music"] .ak-toast::after {
+  display: none;
+}
+
 /* Scrollbars and selection. */
 html[data-theme="apple-music"] ::-webkit-scrollbar {
   width: 8px;

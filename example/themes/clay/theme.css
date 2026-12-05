@@ -168,6 +168,22 @@ html[data-theme="clay"] ::-webkit-scrollbar-thumb {
   border-radius: 999px;
 }
 
+/* Notifications: soft rounded cards that match the clay surfaces. */
+html[data-theme="clay"] .ak-toast {
+  border-radius: 16px;
+  box-shadow: 0 20px 40px -20px color-mix(in srgb, var(--shadow) 85%, transparent);
+}
+
+html[data-theme="clay"] .ak-toast::before,
+html[data-theme="clay"] .ak-toast::after {
+  clip-path: none;
+  border-radius: 16px;
+}
+
+html[data-theme="clay"] .ak-toast::after {
+  display: none;
+}
+
 html[data-theme="clay"] ::selection {
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
