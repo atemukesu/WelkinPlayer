@@ -708,6 +708,7 @@ body {
 - 该元素位于打包样式之后，因此可以覆盖内置样式。
 - 切换主题或回到内置主题时，该元素会被移除或替换。
 - 同一时间只会存在一个主题包的 CSS。
+- Tauri 默认会在编译时向 CSP 注入 nonce / hash；CSP 中一旦出现 nonce 或 hash，`'unsafe-inline'` 就会失效，运行时插入的 `<style>` 和沙箱歌词页里的内联 `<script>` 都会被拦截。为保证主题 CSS 与 `lyrics.html` 在正式构建中可用，`src-tauri/tauri.conf.json` 通过 `dangerousDisableAssetCspModification` 关闭了 `style-src` 与 `script-src` 的这项自动注入；显式 CSP 仍然只允许同源资源和内联内容。
 
 ### 6.3 安全边界
 
@@ -734,7 +735,7 @@ body {
 选择文件
   → 读取 .json / .zip
   → 解析清单
-  → 校验 schema、id、name、令牌、主题色变体、CSS 与歌词页大小
+  → 校验 schema、id、name、令牌、主题色变体、CSS 与歌词页内容
   → 展示作者信息与安全警告
   → 用户确认
   → 写入已安装列表
