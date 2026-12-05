@@ -142,8 +142,8 @@ html[data-theme="blackbox"] footer {
   box-shadow: none;
 }
 
-html[data-theme="blackbox"] img {
-  border-radius: 0;
+html[data-theme="blackbox"] img.object-cover {
+  border-radius: inherit;
 }
 
 html[data-theme="blackbox"] ::-webkit-scrollbar {

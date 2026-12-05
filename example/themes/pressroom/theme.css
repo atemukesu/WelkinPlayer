@@ -38,11 +38,15 @@ html[data-theme="pressroom"] .ak-frame {
   box-shadow: none;
 }
 
+/* Crop marks are part of Welkin's default frame, but they read as stray
+ * corner boxes on the print-inspired surfaces, so Pressroom removes them. */
 html[data-theme="pressroom"] .ak-frame::before,
 html[data-theme="pressroom"] .ak-frame::after {
-  width: 16px;
-  height: 16px;
-  border-width: 1px;
+  display: none;
+}
+
+html[data-theme="pressroom"] img.object-cover {
+  border-radius: inherit;
 }
 
 /* Rectangular geometry: no clipped corners, no rounded controls. */
@@ -142,10 +146,6 @@ html[data-theme="pressroom"] :is(.app-nav-header, .sidebar-shell) {
 html[data-theme="pressroom"] footer {
   border-top-color: var(--line-strong);
   box-shadow: none;
-}
-
-html[data-theme="pressroom"] img {
-  border-radius: 0;
 }
 
 html[data-theme="pressroom"] ::selection {

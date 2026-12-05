@@ -143,8 +143,16 @@ html[data-theme="vector"] footer {
     0 -18px 42px -28px var(--shadow);
 }
 
-html[data-theme="vector"] img {
+/* Album art: round the image and its coloured placeholder together. A radius
+ * on the image alone leaves the container's solid colour visible in the
+ * corners. App-provided radii (for example the full-screen player) win. */
+html[data-theme="vector"] :is(span, div, button, label, a):has(> img.object-cover):not([class*="rounded"]) {
   border-radius: 8px;
+  overflow: hidden;
+}
+
+html[data-theme="vector"] img.object-cover {
+  border-radius: inherit;
 }
 
 html[data-theme="vector"] ::-webkit-scrollbar {

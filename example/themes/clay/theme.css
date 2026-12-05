@@ -147,8 +147,16 @@ html[data-theme="clay"] footer {
     0 -18px 44px -30px color-mix(in srgb, var(--shadow) 80%, transparent);
 }
 
-html[data-theme="clay"] img {
+/* Album art: round the image and its coloured placeholder together. A radius
+ * on the image alone leaves the container's solid colour visible in the
+ * corners. App-provided radii (for example the full-screen player) win. */
+html[data-theme="clay"] :is(span, div, button, label, a):has(> img.object-cover):not([class*="rounded"]) {
   border-radius: 12px;
+  overflow: hidden;
+}
+
+html[data-theme="clay"] img.object-cover {
+  border-radius: inherit;
 }
 
 html[data-theme="clay"] ::-webkit-scrollbar {

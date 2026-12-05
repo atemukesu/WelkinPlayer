@@ -161,9 +161,16 @@ html[data-theme="apple-music"] footer {
     0 -16px 40px color-mix(in srgb, var(--shadow) 28%, transparent);
 }
 
-/* Album art and thumbnails. */
-html[data-theme="apple-music"] img {
+/* Album art: round the image and its coloured placeholder together so the
+ * placeholder never shows through the corners of an image. App-provided radii
+ * (for example the full-screen player's rounded cover) are preserved. */
+html[data-theme="apple-music"] :is(span, div, button, label, a):has(> img.object-cover):not([class*="rounded"]) {
   border-radius: 6px;
+  overflow: hidden;
+}
+
+html[data-theme="apple-music"] img.object-cover {
+  border-radius: inherit;
 }
 
 /* Scrollbars and selection. */

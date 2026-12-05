@@ -481,6 +481,19 @@ html[data-theme="midnight-ink"] .amll-page {
 6. 打开 **设置 → 外观 → 管理主题 → 安装主题包**，选择文件并确认安全提示。
 7. 在浅色和暗色模式下分别检查每个主题色变体、文字对比度、按钮、菜单、播放页与设置页。
 
+> 如果给专辑封面加圆角，不要只给 `img` 写 `border-radius`。封面父容器通常带有纯色占位背景，只圆图片会让四角露出底色。应同时圆角父容器，并让图片继承它，例如：
+>
+> ```css
+> html[data-theme="midnight-ink"] :is(span, div, button, a):has(> img.object-cover):not([class*="rounded"]) {
+>   border-radius: 8px;
+>   overflow: hidden;
+> }
+>
+> html[data-theme="midnight-ink"] img.object-cover {
+>   border-radius: inherit;
+> }
+> ```
+
 可参考完整示例：[`example/themes/apple-music/`](../example/themes/apple-music/)。打包脚本见 [`example/themes/package.py`](../example/themes/package.py)。
 
 ---
