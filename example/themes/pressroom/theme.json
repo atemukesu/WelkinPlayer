@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 2,
+  "id": "pressroom",
+  "name": "Pressroom",
+  "author": "Welkin Community",
+  "version": "1.0.0",
+  "category": "editorial",
+  "description": "印刷编辑部风格：暖纸底色、衬线标题、朱红点缀与裁切标记，像一本正在排版的杂志。",
+  "variants": {
+    "light": {
+      "bg": "#f1ede4",
+      "surface": "#f8f5ee",
+      "elevated": "#fffdf8",
+      "fg": "#17140f",
+      "muted": "#5c554a",
+      "dim": "#8c8375",
+      "line": "rgba(23, 20, 15, 0.14)",
+      "line-strong": "rgba(23, 20, 15, 0.34)",
+      "hover": "rgba(23, 20, 15, 0.05)",
+      "active": "rgba(23, 20, 15, 0.1)",
+      "scrim": "rgba(10, 8, 5, 0.4)",
+      "shadow": "rgba(23, 20, 15, 0.16)",
+      "success": "#2f6b4f",
+      "success-fg": "#ffffff",
+      "warning": "#a86a00",
+      "warning-fg": "#ffffff",
+      "danger": "#b3261e",
+      "danger-fg": "#ffffff",
+      "info": "#2a4f8f",
+      "info-fg": "#ffffff"
+    },
+    "dark": {
+      "bg": "#12100d",
+      "surface": "#1a1713",
+      "elevated": "#221e18",
+      "fg": "#f0ebe1",
+      "muted": "#b0a797",
+      "dim": "#7c7467",
+      "line": "rgba(240, 235, 225, 0.14)",
+      "line-strong": "rgba(240, 235, 225, 0.32)",
+      "hover": "rgba(240, 235, 225, 0.06)",
+      "active": "rgba(240, 235, 225, 0.12)",
+      "scrim": "rgba(0, 0, 0, 0.65)",
+      "shadow": "rgba(0, 0, 0, 0.55)",
+      "success": "#66b38c",
+      "success-fg": "#10231a",
+      "warning": "#d9a43b",
+      "warning-fg": "#211704",
+      "danger": "#e26057",
+      "danger-fg": "#2a0b08",
+      "info": "#7ba3dd",
+      "info-fg": "#0d1a2e"
+    }
+  },
+  "defaultAccent": "vermilion",
+  "accents": [
+    {
+      "id": "vermilion",
+      "name": "Vermilion",
+      "swatch": "#c8401f",
+      "foreground": "#ffffff",
+      "variants": {
+        "light": {
+          "accent": "#b8391a",
+          "accent-fg": "#ffffff"
+        },
+        "dark": {
+          "accent": "#ff5a2e",
+          "accent-fg": "#1d0802"
+        }
+      }
+    },
+    {
+      "id": "ink",
+      "name": "Ink Blue",
+      "swatch": "#1f4e8c",
+      "foreground": "#ffffff",
+      "variants": {
+        "dark": {
+          "accent": "#6ea0e6",
+          "accent-fg": "#08131f"
+        }
+      }
+    },
+    {
+      "id": "moss",
+      "name": "Moss",
+      "swatch": "#4a5d3a",
+      "foreground": "#ffffff",
+      "variants": {
+        "dark": {
+          "accent": "#a7bd8a",
+          "accent-fg": "#10160c"
+        }
+      }
+    }
+  ]
+}

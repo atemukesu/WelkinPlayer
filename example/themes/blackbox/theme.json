@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "id": "blackbox",
+  "name": "Blackbox",
+  "author": "Welkin Community",
+  "version": "1.0.0",
+  "category": "brutalist",
+  "description": "粗野主义风格：硬边直角、粗线框、机械等宽标签与安全黄，像一块直接用马克笔标注的控制面板。",
+  "variants": {
+    "light": {
+      "bg": "#edece7",
+      "surface": "#f7f6f1",
+      "elevated": "#ffffff",
+      "fg": "#0a0a0a",
+      "muted": "#4a4a45",
+      "dim": "#77776f",
+      "line": "rgba(10, 10, 10, 0.28)",
+      "line-strong": "rgba(10, 10, 10, 0.6)",
+      "hover": "rgba(10, 10, 10, 0.07)",
+      "active": "rgba(10, 10, 10, 0.12)",
+      "scrim": "rgba(0, 0, 0, 0.5)",
+      "shadow": "rgba(0, 0, 0, 0.3)",
+      "success": "#007a4d",
+      "success-fg": "#ffffff",
+      "warning": "#b36b00",
+      "warning-fg": "#ffffff",
+      "danger": "#c81e1e",
+      "danger-fg": "#ffffff",
+      "info": "#1747a6",
+      "info-fg": "#ffffff"
+    },
+    "dark": {
+      "bg": "#0b0b0b",
+      "surface": "#141414",
+      "elevated": "#1c1c1c",
+      "fg": "#f4f4ef",
+      "muted": "#b3b3aa",
+      "dim": "#7c7c75",
+      "line": "rgba(244, 244, 239, 0.24)",
+      "line-strong": "rgba(244, 244, 239, 0.55)",
+      "hover": "rgba(244, 244, 239, 0.08)",
+      "active": "rgba(244, 244, 239, 0.14)",
+      "scrim": "rgba(0, 0, 0, 0.7)",
+      "shadow": "rgba(0, 0, 0, 0.6)",
+      "success": "#4fd69a",
+      "success-fg": "#06170f",
+      "warning": "#ffd400",
+      "warning-fg": "#151004",
+      "danger": "#ff5a4f",
+      "danger-fg": "#1d0705",
+      "info": "#7aa2ff",
+      "info-fg": "#061024"
+    }
+  },
+  "defaultAccent": "safety",
+  "accents": [
+    {
+      "id": "safety",
+      "name": "Safety Yellow",
+      "swatch": "#ffd400",
+      "foreground": "#111111",
+      "variants": {
+        "light": {
+          "accent": "#7d5f00",
+          "accent-fg": "#ffffff"
+        }
+      }
+    },
+    {
+      "id": "cobalt",
+      "name": "Cobalt",
+      "swatch": "#2f5bff",
+      "foreground": "#ffffff",
+      "variants": {
+        "dark": {
+          "accent": "#6d8cff",
+          "accent-fg": "#050b24"
+        },
+        "light": {
+          "accent": "#2447c9",
+          "accent-fg": "#ffffff"
+        }
+      }
+    },
+    {
+      "id": "alarm",
+      "name": "Alarm Red",
+      "swatch": "#ff3b30",
+      "foreground": "#ffffff",
+      "variants": {
+        "dark": {
+          "accent": "#ff6b63",
+          "accent-fg": "#1c0605"
+        },
+        "light": {
+          "accent": "#c11d15",
+          "accent-fg": "#ffffff"
+        }
+      }
+    }
+  ]
+}

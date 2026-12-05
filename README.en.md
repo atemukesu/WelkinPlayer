@@ -44,7 +44,7 @@ A cross-platform music player built with [Tauri 3](https://v3.tauri.app/). It re
 ## Documentation
 
 - [Theme system & theme pack guide](docs/theming.md) (Chinese): token architecture, manifest format, ZIP layout, CSS escape hatch and security notes.
-- [Example theme packs](example/themes/): an Apple Music-inspired theme pack and a packaging script.
+- [Example theme packs](example/themes/): five theme packs (Apple Music, Pressroom, Vector, Clay, Blackbox) and a packaging script.
 
 ## Requirements
 
@@ -92,7 +92,7 @@ pnpm tauri android build --apk # Android APK
 │  └─ tauri.conf.json   # App config (version, updater, ...)
 ├─ scripts/             # Build helper scripts
 ├─ docs/                # Documentation (theme pack spec, ...)
-├─ example/themes/      # Example theme packs (Apple Music) and packaging script
+├─ example/themes/      # Example theme packs (five styles) and packaging script
 └─ .github/workflows/   # CI (release pipeline)
 ```
 

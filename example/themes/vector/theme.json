@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 2,
+  "id": "vector",
+  "name": "Vector",
+  "author": "Welkin Community",
+  "version": "1.0.0",
+  "category": "developer",
+  "description": "现代工具风格：冷灰底色、细线边框、等宽元数据与克制的荧光强调色，像一款为工程师打磨的桌面工具。",
+  "variants": {
+    "light": {
+      "bg": "#f6f7f9",
+      "surface": "#ffffff",
+      "elevated": "#ffffff",
+      "fg": "#14161a",
+      "muted": "#5a606b",
+      "dim": "#8b919c",
+      "line": "rgba(20, 22, 26, 0.1)",
+      "line-strong": "rgba(20, 22, 26, 0.22)",
+      "hover": "rgba(20, 22, 26, 0.045)",
+      "active": "rgba(20, 22, 26, 0.08)",
+      "scrim": "rgba(9, 10, 13, 0.4)",
+      "shadow": "rgba(20, 22, 26, 0.12)",
+      "success": "#0f8a5f",
+      "success-fg": "#ffffff",
+      "warning": "#9a6a00",
+      "warning-fg": "#ffffff",
+      "danger": "#c8353a",
+      "danger-fg": "#ffffff",
+      "info": "#2563eb",
+      "info-fg": "#ffffff"
+    },
+    "dark": {
+      "bg": "#0d0f12",
+      "surface": "#14171c",
+      "elevated": "#1a1e24",
+      "fg": "#e9edf3",
+      "muted": "#98a2b1",
+      "dim": "#626d7d",
+      "line": "rgba(233, 237, 243, 0.1)",
+      "line-strong": "rgba(233, 237, 243, 0.22)",
+      "hover": "rgba(233, 237, 243, 0.05)",
+      "active": "rgba(233, 237, 243, 0.09)",
+      "scrim": "rgba(0, 0, 0, 0.6)",
+      "shadow": "rgba(0, 0, 0, 0.5)",
+      "success": "#3ddc97",
+      "success-fg": "#062018",
+      "warning": "#f5c451",
+      "warning-fg": "#241a03",
+      "danger": "#ff6b6b",
+      "danger-fg": "#2a0909",
+      "info": "#6ea8ff",
+      "info-fg": "#071529"
+    }
+  },
+  "defaultAccent": "lime",
+  "accents": [
+    {
+      "id": "lime",
+      "name": "Signal Lime",
+      "swatch": "#b8f24a",
+      "foreground": "#11150a",
+      "variants": {
+        "light": {
+          "accent": "#4f6b00",
+          "accent-fg": "#ffffff"
+        },
+        "dark": {
+          "accent": "#c6ff6a",
+          "accent-fg": "#11150a"
+        }
+      }
+    },
+    {
+      "id": "ice",
+      "name": "Ice",
+      "swatch": "#58c8ff",
+      "foreground": "#04121a",
+      "variants": {
+        "light": {
+          "accent": "#0b5f86",
+          "accent-fg": "#ffffff"
+        },
+        "dark": {
+          "accent": "#7dd8ff",
+          "accent-fg": "#04121a"
+        }
+      }
+    },
+    {
+      "id": "ember",
+      "name": "Ember",
+      "swatch": "#ff7a45",
+      "foreground": "#1f0b04",
+      "variants": {
+        "light": {
+          "accent": "#a63d1a",
+          "accent-fg": "#ffffff"
+        },
+        "dark": {
+          "accent": "#ff9166",
+          "accent-fg": "#1f0b04"
+        }
+      }
+    }
+  ]
+}

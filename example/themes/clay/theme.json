@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 2,
+  "id": "clay",
+  "name": "Clay",
+  "author": "Welkin Community",
+  "version": "1.0.0",
+  "category": "warm",
+  "description": "温暖人文风格：陶土与沙色、柔和圆角、衬线标题和奶油般的层次，像午后工作室里的一张唱片。",
+  "variants": {
+    "light": {
+      "bg": "#efe7da",
+      "surface": "#f8f2e8",
+      "elevated": "#fffaf2",
+      "fg": "#2d241c",
+      "muted": "#6f5f50",
+      "dim": "#9a8a78",
+      "line": "rgba(45, 36, 28, 0.12)",
+      "line-strong": "rgba(45, 36, 28, 0.28)",
+      "hover": "rgba(45, 36, 28, 0.05)",
+      "active": "rgba(45, 36, 28, 0.1)",
+      "scrim": "rgba(40, 28, 18, 0.35)",
+      "shadow": "rgba(66, 45, 28, 0.18)",
+      "success": "#4f7a52",
+      "success-fg": "#ffffff",
+      "warning": "#a96b19",
+      "warning-fg": "#ffffff",
+      "danger": "#b23b2e",
+      "danger-fg": "#ffffff",
+      "info": "#3d5f8a",
+      "info-fg": "#ffffff"
+    },
+    "dark": {
+      "bg": "#171310",
+      "surface": "#201a15",
+      "elevated": "#29221c",
+      "fg": "#f3eadf",
+      "muted": "#bfae9c",
+      "dim": "#8a7968",
+      "line": "rgba(243, 234, 223, 0.12)",
+      "line-strong": "rgba(243, 234, 223, 0.28)",
+      "hover": "rgba(243, 234, 223, 0.06)",
+      "active": "rgba(243, 234, 223, 0.11)",
+      "scrim": "rgba(0, 0, 0, 0.6)",
+      "shadow": "rgba(0, 0, 0, 0.5)",
+      "success": "#8fbd8b",
+      "success-fg": "#0f1d10",
+      "warning": "#e0b05f",
+      "warning-fg": "#241804",
+      "danger": "#e78274",
+      "danger-fg": "#2a0c08",
+      "info": "#8aa9cf",
+      "info-fg": "#0d1724"
+    }
+  },
+  "defaultAccent": "terracotta",
+  "accents": [
+    {
+      "id": "terracotta",
+      "name": "Terracotta",
+      "swatch": "#bc5a35",
+      "foreground": "#ffffff",
+      "variants": {
+        "dark": {
+          "accent": "#e07a50",
+          "accent-fg": "#1f0c05"
+        },
+        "light": {
+          "accent": "#a84a29",
+          "accent-fg": "#ffffff"
+        }
+      }
+    },
+    {
+      "id": "saffron",
+      "name": "Saffron",
+      "swatch": "#d59a2e",
+      "foreground": "#241802",
+      "variants": {
+        "dark": {
+          "accent": "#eeb84a",
+          "accent-fg": "#241802"
+        },
+        "light": {
+          "accent": "#7d5900",
+          "accent-fg": "#ffffff"
+        }
+      }
+    },
+    {
+      "id": "sage",
+      "name": "Sage",
+      "swatch": "#6f8461",
+      "foreground": "#ffffff",
+      "variants": {
+        "dark": {
+          "accent": "#9db08d",
+          "accent-fg": "#10160c"
+        },
+        "light": {
+          "accent": "#536545",
+          "accent-fg": "#ffffff"
+        }
+      }
+    }
+  ]
+}

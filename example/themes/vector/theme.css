@@ -1,0 +1,166 @@
+/*
+ * Vector — modern developer-tool theme for Welkin.
+ *
+ * Scope every rule to html[data-theme="vector"].
+ */
+
+html[data-theme="vector"] {
+  --font-sans: "IBM Plex Sans", "Avenir Next", "Noto Sans SC Variable", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
+}
+
+html[data-theme="vector"] body {
+  letter-spacing: -0.006em;
+  background-image:
+    radial-gradient(900px 520px at 100% -8%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 64%),
+    radial-gradient(720px 420px at -6% 104%, color-mix(in srgb, var(--accent) 4%, transparent), transparent 60%);
+  background-attachment: fixed;
+}
+
+html[data-theme="vector"] .font-mono {
+  font-family: var(--font-mono);
+}
+
+html[data-theme="vector"] :is(h1, h2, h3) {
+  letter-spacing: -0.03em;
+}
+
+/* Soft instrument-panel surfaces: hairline top light plus a distant shadow. */
+html[data-theme="vector"] .ak-frame {
+  border-radius: 12px;
+  box-shadow:
+    0 1px 0 0 color-mix(in srgb, var(--fg) 6%, transparent),
+    0 22px 44px -34px var(--shadow);
+}
+
+html[data-theme="vector"] .ak-frame::before,
+html[data-theme="vector"] .ak-frame::after {
+  display: none;
+}
+
+html[data-theme="vector"] :is(.ak-clip, .ak-clip-tr) {
+  clip-path: none;
+  border-radius: 8px;
+}
+
+html[data-theme="vector"] .ak-select {
+  border-radius: 8px;
+}
+
+html[data-theme="vector"] .ak-select::before {
+  clip-path: none;
+  border-radius: 8px;
+}
+
+html[data-theme="vector"] .ak-select::after {
+  display: none;
+}
+
+html[data-theme="vector"] :is(
+    .layered-select__content,
+    .sort-menu__content,
+    .group-sort-menu__content,
+    .track-menu__content
+  ) {
+  clip-path: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: 0 24px 56px -20px var(--shadow);
+}
+
+html[data-theme="vector"] :is(
+    .layered-select__backdrop,
+    .sort-menu__backdrop,
+    .group-sort-menu__backdrop,
+    .track-menu__backdrop
+  ) {
+  display: none;
+}
+
+html[data-theme="vector"] :is(
+    .layered-select__option,
+    .sort-menu__item,
+    .group-sort-menu__item,
+    .track-menu__item--last
+  ) {
+  clip-path: none;
+}
+
+html[data-theme="vector"] :is(
+    input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+    select,
+    .layered-select__trigger
+  ) {
+  border-radius: 8px;
+}
+
+html[data-theme="vector"] label[class*="border"] {
+  border-radius: 8px;
+}
+
+html[data-theme="vector"] .ak-segment {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+html[data-theme="vector"] :is(.ak-check, .ak-checkbox) {
+  border-radius: 4px;
+}
+
+html[data-theme="vector"] .ak-switch {
+  border-radius: 999px;
+}
+
+html[data-theme="vector"] .ak-switch::before {
+  border-radius: 50%;
+}
+
+html[data-theme="vector"] .ak-swatch {
+  border-radius: 6px;
+}
+
+html[data-theme="vector"] nav button {
+  border-radius: 6px;
+}
+
+/* Frosted chrome only where content scrolls underneath. */
+html[data-theme="vector"] :is(.app-nav-header, .sidebar-shell) {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  -webkit-backdrop-filter: saturate(140%) blur(18px);
+  backdrop-filter: saturate(140%) blur(18px);
+}
+
+html[data-theme="vector"] .sidebar-brand > span {
+  border-radius: 8px;
+}
+
+html[data-theme="vector"] footer {
+  border-top-color: transparent;
+  box-shadow:
+    0 -1px 0 var(--line),
+    0 -18px 42px -28px var(--shadow);
+}
+
+html[data-theme="vector"] img {
+  border-radius: 8px;
+}
+
+html[data-theme="vector"] ::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+html[data-theme="vector"] ::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+}
+
+html[data-theme="vector"] ::selection {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+html[data-theme="vector"] :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  outline-offset: 2px;
+}

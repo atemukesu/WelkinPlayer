@@ -1,0 +1,170 @@
+/*
+ * Clay — warm humanist theme for Welkin.
+ *
+ * Scope every rule to html[data-theme="clay"].
+ */
+
+html[data-theme="clay"] {
+  --font-sans: "Avenir Next", "Nunito Sans", "Noto Sans SC Variable", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  --font-mono: "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
+}
+
+html[data-theme="clay"] body {
+  letter-spacing: 0.008em;
+  background-image:
+    radial-gradient(900px 560px at 88% -12%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 62%),
+    radial-gradient(760px 460px at -8% 108%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 60%);
+  background-attachment: fixed;
+}
+
+html[data-theme="clay"] .font-mono {
+  font-family: var(--font-mono);
+}
+
+/* A softer, slightly literary display voice. */
+html[data-theme="clay"] :is(h1, h2, h3) {
+  font-family: "Iowan Old Style", "Palatino Linotype", "Songti SC", "Noto Serif CJK SC",
+    Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-transform: none;
+}
+
+html[data-theme="clay"] .ak-frame {
+  border-radius: 22px;
+  box-shadow: 0 26px 54px -38px color-mix(in srgb, var(--shadow) 90%, transparent);
+}
+
+html[data-theme="clay"] .ak-frame::before,
+html[data-theme="clay"] .ak-frame::after {
+  display: none;
+}
+
+html[data-theme="clay"] :is(.ak-clip, .ak-clip-tr) {
+  clip-path: none;
+  border-radius: 999px;
+}
+
+html[data-theme="clay"] .ak-select {
+  border-radius: 14px;
+}
+
+html[data-theme="clay"] .ak-select::before {
+  clip-path: none;
+  border-radius: 14px;
+}
+
+html[data-theme="clay"] .ak-select::after {
+  display: none;
+}
+
+html[data-theme="clay"] :is(
+    .layered-select__content,
+    .sort-menu__content,
+    .group-sort-menu__content,
+    .track-menu__content
+  ) {
+  clip-path: none;
+  border-radius: 18px;
+  background: var(--menu-bg);
+  box-shadow: 0 28px 58px -24px color-mix(in srgb, var(--shadow) 85%, transparent);
+}
+
+html[data-theme="clay"] :is(
+    .layered-select__backdrop,
+    .sort-menu__backdrop,
+    .group-sort-menu__backdrop,
+    .track-menu__backdrop
+  ) {
+  display: none;
+}
+
+html[data-theme="clay"] :is(
+    .layered-select__option,
+    .sort-menu__item,
+    .group-sort-menu__item,
+    .track-menu__item--last
+  ) {
+  clip-path: none;
+}
+
+html[data-theme="clay"] :is(
+    input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+    select,
+    .layered-select__trigger
+  ) {
+  border-radius: 12px;
+}
+
+html[data-theme="clay"] label[class*="border"] {
+  border-radius: 12px;
+}
+
+html[data-theme="clay"] .ak-segment {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+html[data-theme="clay"] :is(.ak-check, .ak-checkbox) {
+  border-radius: 5px;
+}
+
+html[data-theme="clay"] .ak-switch {
+  border-radius: 999px;
+}
+
+html[data-theme="clay"] .ak-switch::before {
+  border-radius: 50%;
+}
+
+html[data-theme="clay"] .ak-swatch {
+  border-radius: 999px;
+}
+
+html[data-theme="clay"] :is(.h-2.w-2, .h-3.w-1) {
+  border-radius: 999px;
+}
+
+html[data-theme="clay"] nav button {
+  border-radius: 10px;
+}
+
+html[data-theme="clay"] :is(.app-nav-header, .sidebar-shell) {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  -webkit-backdrop-filter: saturate(130%) blur(18px);
+  backdrop-filter: saturate(130%) blur(18px);
+}
+
+html[data-theme="clay"] .sidebar-brand > span {
+  border-radius: 12px;
+}
+
+html[data-theme="clay"] footer {
+  border-top-color: transparent;
+  box-shadow:
+    0 -1px 0 var(--line),
+    0 -18px 44px -30px color-mix(in srgb, var(--shadow) 80%, transparent);
+}
+
+html[data-theme="clay"] img {
+  border-radius: 12px;
+}
+
+html[data-theme="clay"] ::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+html[data-theme="clay"] ::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+}
+
+html[data-theme="clay"] ::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+html[data-theme="clay"] :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 82%, transparent);
+  outline-offset: 2px;
+}

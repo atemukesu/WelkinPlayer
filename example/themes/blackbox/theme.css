@@ -1,0 +1,171 @@
+/*
+ * Blackbox — brutalist control-panel theme for Welkin.
+ *
+ * Scope every rule to html[data-theme="blackbox"].
+ */
+
+html[data-theme="blackbox"] {
+  --font-sans: "Helvetica Neue", "Nimbus Sans", "Noto Sans SC Variable", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  --font-mono: "IBM Plex Mono", "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
+}
+
+html[data-theme="blackbox"] body {
+  letter-spacing: 0.004em;
+}
+
+html[data-theme="blackbox"] .font-mono {
+  font-family: var(--font-mono);
+}
+
+html[data-theme="blackbox"] :is(h1, h2, h3) {
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+}
+
+/* Hard-edged panels with an offset mechanical shadow. */
+html[data-theme="blackbox"] .ak-frame {
+  border-radius: 0;
+  box-shadow: 4px 4px 0 var(--line-strong);
+}
+
+html[data-theme="blackbox"] .ak-frame::before,
+html[data-theme="blackbox"] .ak-frame::after {
+  display: none;
+}
+
+html[data-theme="blackbox"] :is(.ak-clip, .ak-clip-tr) {
+  clip-path: none;
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] .ak-select {
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] .ak-select::before {
+  clip-path: none;
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] .ak-select::after {
+  display: none;
+}
+
+html[data-theme="blackbox"] :is(
+    .layered-select__content,
+    .sort-menu__content,
+    .group-sort-menu__content,
+    .track-menu__content
+  ) {
+  clip-path: none;
+  border: 2px solid var(--fg);
+  border-radius: 0;
+  background: var(--menu-bg);
+  box-shadow: 6px 6px 0 var(--line-strong);
+}
+
+html[data-theme="blackbox"] :is(
+    .layered-select__backdrop,
+    .sort-menu__backdrop,
+    .group-sort-menu__backdrop,
+    .track-menu__backdrop
+  ) {
+  display: none;
+}
+
+html[data-theme="blackbox"] :is(
+    .layered-select__option,
+    .sort-menu__item,
+    .group-sort-menu__item,
+    .track-menu__item--last
+  ) {
+  clip-path: none;
+}
+
+html[data-theme="blackbox"] :is(
+    input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+    select,
+    .layered-select__trigger
+  ) {
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] label[class*="border"] {
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] .ak-segment {
+  border-radius: 0;
+  overflow: hidden;
+}
+
+html[data-theme="blackbox"] :is(.ak-check, .ak-checkbox) {
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] .ak-switch {
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] .ak-switch::before {
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] .ak-swatch {
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] :is(.h-2.w-2, .h-3.w-1) {
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] nav button {
+  border-radius: 0;
+}
+
+/* No glass, no softness: the chrome is a solid instrument housing. */
+html[data-theme="blackbox"] :is(.app-nav-header, .sidebar-shell) {
+  background: var(--surface);
+  border-color: var(--fg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-theme="blackbox"] .sidebar-brand > span {
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] footer {
+  border-top: 2px solid var(--fg);
+  box-shadow: none;
+}
+
+html[data-theme="blackbox"] img {
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] ::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+html[data-theme="blackbox"] ::-webkit-scrollbar-thumb {
+  background: var(--fg);
+  border-radius: 0;
+}
+
+html[data-theme="blackbox"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+html[data-theme="blackbox"] ::selection {
+  background: var(--accent);
+  color: #0a0a0a;
+}
+
+html[data-theme="blackbox"] :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

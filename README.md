@@ -43,7 +43,7 @@
 ## 文档
 
 - [主题系统与主题包开发指南](docs/theming.md)：令牌体系、主题包清单格式、ZIP 结构、CSS 逃生口与安全说明。
-- [示例主题包](example/themes/)：Apple Music 风格主题包与打包脚本。
+- [示例主题包](example/themes/)：Apple Music、Pressroom、Vector、Clay、Blackbox 五种风格主题包与打包脚本。
 
 ## 环境要求
 
@@ -89,7 +89,7 @@ pnpm tauri android build --apk # 构建 Android APK
 │  └─ tauri.conf.json   # 应用配置（版本、更新器等）
 ├─ scripts/             # 构建辅助脚本
 ├─ docs/                # 文档（主题包规范等）
-├─ example/themes/      # 示例主题包（Apple Music 风格）与打包脚本
+├─ example/themes/      # 示例主题包（五种风格）与打包脚本
 └─ .github/workflows/   # CI（发布流程）
 ```
 
