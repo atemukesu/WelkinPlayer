@@ -7,10 +7,13 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowLeft, Check, Download, ExternalLink, Moon, Package, Palette, RefreshCw, ShieldAlert, Sun, Trash2, User } from "@lucide/vue";
+import { ArrowLeft, Check, Download, ExternalLink, FolderOpen, Moon, Package, Palette, RefreshCw, ShieldAlert, Sun, Trash2, User } from "@lucide/vue";
 import { themeTokensForMode } from "../lib/theme";
 import type { ThemeManifest } from "../lib/theme";
 import { readThemePackFile } from "../lib/themePack";
+import { invoke } from "../api";
+import { isTauri } from "../lib/desktopLyric";
+import { developerMode } from "../lib/developerMode";
 import { refreshThemeDevPacks, startThemeDev, stopThemeDev, themeDev, themeDevAvailable } from "../lib/themeDev";
 import { pushToast } from "../lib/toast";
 import { useThemeStore } from "../stores/theme";
@@ -28,6 +31,8 @@ const confirmRemoveId = ref<string | null>(null);
 
 /** Dev-only hot-reload controls. */
 const devSelectedKey = ref("");
+/** Directory currently being scanned; defaults to the repo's example packs. */
+const devDir = ref("example/themes");
 const devBusy = ref(false);
 const devListError = ref("");
 
@@ -110,14 +115,22 @@ function packAccentSwatch(pack: ThemeManifest): string {
   return theme.accentForPack(pack.id)?.swatch ?? "var(--accent)";
 }
 
-/** Re-scan the directories exposed by the dev middleware. */
-async function refreshDevList() {
+/** Re-scan the selected directory and return the packs currently on disk. */
+async function refreshDevList(target = devDir.value) {
   if (!themeDevAvailable) return;
+  const dir = target.trim();
+  if (!dir) {
+    devListError.value = t("themes.dev.dirPlaceholder");
+    return;
+  }
   devBusy.value = true;
   devListError.value = "";
   try {
-    const packs = await refreshThemeDevPacks();
-    if (!packs.some((pack) => pack.key === devSelectedKey.value)) {
+    const packs = await refreshThemeDevPacks(dir);
+    devDir.value = themeDev.root || dir;
+    if (themeDev.key && packs.some((pack) => pack.key === themeDev.key)) {
+      devSelectedKey.value = themeDev.key;
+    } else if (!packs.some((pack) => pack.key === devSelectedKey.value)) {
       devSelectedKey.value = packs[0]?.key ?? "";
     }
   } catch (error) {
@@ -127,13 +140,49 @@ async function refreshDevList() {
   }
 }
 
+/** Native folder picker; browsers fall back to typing the path by hand. */
+async function chooseDevDir() {
+  if (!themeDevAvailable) return;
+  devListError.value = "";
+  if (!isTauri()) {
+    devListError.value = t("themes.dev.pickUnavailable");
+    return;
+  }
+  try {
+    const folder = await invoke<string | null>("pick_local_folder");
+    if (!folder) return;
+    devDir.value = folder;
+    await refreshDevList(folder);
+  } catch (error) {
+    devListError.value = error instanceof Error ? error.message : String(error);
+  }
+}
+
 async function toggleDevWatch() {
   if (!themeDevAvailable) return;
   devBusy.value = true;
   devListError.value = "";
   try {
-    if (themeDev.key) stopThemeDev();
-    else if (devSelectedKey.value) await startThemeDev(devSelectedKey.value);
+    if (themeDev.key) {
+      stopThemeDev();
+      return;
+    }
+    const dir = devDir.value.trim();
+    if (!dir) {
+      devListError.value = t("themes.dev.dirPlaceholder");
+      return;
+    }
+    const packs = await refreshThemeDevPacks(dir);
+    devDir.value = themeDev.root;
+    const key = packs.some((pack) => pack.key === devSelectedKey.value)
+      ? devSelectedKey.value
+      : packs[0]?.key;
+    if (!key) {
+      devListError.value = t("themes.dev.empty");
+      return;
+    }
+    devSelectedKey.value = key;
+    await startThemeDev(themeDev.root, key);
   } catch (error) {
     devListError.value = error instanceof Error ? error.message : String(error);
   } finally {
@@ -142,9 +191,10 @@ async function toggleDevWatch() {
 }
 
 onMounted(() => {
-  if (!themeDevAvailable) return;
+  if (!themeDevAvailable || !developerMode.value) return;
+  devDir.value = themeDev.root || devDir.value;
   if (themeDev.key) devSelectedKey.value = themeDev.key;
-  void refreshDevList();
+  void refreshDevList(themeDev.root || devDir.value);
 });
 </script>
 
@@ -185,7 +235,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <section v-if="themeDevAvailable" class="ak-frame mt-8 border border-dashed border-line bg-surface p-6">
+    <section v-if="themeDevAvailable && developerMode" class="ak-frame mt-8 border border-dashed border-line bg-surface p-6">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
           <h2 class="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.2em]">
@@ -196,14 +246,24 @@ onMounted(() => {
         <span class="shrink-0 border border-warning/50 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-warning">{{ t("themes.dev.badge") }}</span>
       </div>
 
-      <div class="mt-4 flex flex-wrap items-center gap-2">
+      <div class="mt-4 grid gap-2">
+        <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("themes.dev.dirLabel") }}</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <input v-model="devDir" :disabled="devBusy || !!themeDev.key" :placeholder="t('themes.dev.dirPlaceholder')" class="h-10 min-w-0 flex-1 border border-line bg-elevated px-3 font-mono text-[12px] text-fg outline-none focus:border-accent disabled:opacity-60" @keydown.enter.prevent="refreshDevList()" />
+          <button type="button" class="flex h-10 items-center gap-2 border border-line px-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-muted transition-colors hover:text-fg disabled:opacity-50" :disabled="devBusy || !!themeDev.key" @click="chooseDevDir">
+            <FolderOpen :size="14" />{{ t("themes.dev.chooseDir") }}
+          </button>
+          <button type="button" class="flex h-10 items-center gap-2 border border-line px-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-muted transition-colors hover:text-fg disabled:opacity-50" :disabled="devBusy" @click="refreshDevList()">
+            <RefreshCw :size="14" />{{ t("themes.dev.loadDir") }}
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-3 flex flex-wrap items-center gap-2">
         <select v-model="devSelectedKey" :disabled="devBusy || !!themeDev.key" class="h-10 min-w-0 flex-1 border border-line bg-elevated px-3 text-[13px] text-fg outline-none focus:border-accent disabled:opacity-60">
           <option v-if="themeDev.packs.length === 0" value="">{{ t("themes.dev.empty") }}</option>
           <option v-for="pack in themeDev.packs" :key="pack.key" :value="pack.key">{{ pack.name }} · {{ pack.dir }}</option>
         </select>
-        <button type="button" class="flex h-10 items-center gap-2 border border-line px-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-muted transition-colors hover:text-fg disabled:opacity-50" :disabled="devBusy" @click="refreshDevList">
-          <RefreshCw :size="14" />{{ t("themes.dev.refresh") }}
-        </button>
         <button type="button" class="ak-clip-tr h-10 bg-accent px-4 text-[12px] font-bold uppercase tracking-[0.16em] text-accent-fg disabled:opacity-60" :disabled="devBusy || (!devSelectedKey && !themeDev.key)" @click="toggleDevWatch">
           {{ themeDev.key ? t("themes.dev.stop") : t("themes.dev.start") }}
         </button>

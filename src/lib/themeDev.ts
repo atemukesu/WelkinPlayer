@@ -9,22 +9,25 @@
  * Theme packs are normally installed from a file and copied into localStorage,
  * which makes iterating on a pack slow. While the Vite dev server runs, a small
  * middleware (`themeDevPlugin` in `vite.config.ts`) exposes unpacked packs from
- * `example/themes` and any directory listed in `WELKIN_THEME_DEV_DIRS`. This
- * module polls the selected pack and re-applies it when `theme.json` or
- * `theme.css` changes, without touching the installed pack list.
+ * any directory chosen by the developer. This module polls the selected pack
+ * and re-applies it when `theme.json` or `theme.css` changes, without touching
+ * the installed pack list.
  *
  * Nothing here contacts the dev middleware in a production build: the UI is
  * hidden, and `resume()` is only called behind `import.meta.env.DEV`.
  */
 
-import { reactive } from "vue";
+import { reactive, watch } from "vue";
 import { parseThemeManifestJson } from "./theme";
 import type { ThemeManifest } from "./theme";
 import { useThemeStore } from "../stores/theme";
+import { developerMode } from "./developerMode";
 
 const ENDPOINT = "/__welkin/theme-dev";
 const STORAGE_KEY = "welkin-theme-dev";
 const POLL_INTERVAL = 700;
+/** Last used directory; also the default for the repo's own example packs. */
+const DEFAULT_ROOT = "example/themes";
 
 export type ThemeDevStatus = "idle" | "loading" | "watching" | "error";
 
@@ -35,12 +38,14 @@ export interface ThemeDevPack {
   id: string;
   /** Manifest name, or the folder name while the manifest is invalid. */
   name: string;
-  /** Repository-relative directory shown in the UI. */
+  /** Directory shown in the UI, relative to the selected root. */
   dir: string;
   mtime: number;
 }
 
 export interface ThemeDevState {
+  /** Directory currently scanned, as resolved by the dev server. */
+  root: string;
   packs: ThemeDevPack[];
   key: string | null;
   status: ThemeDevStatus;
@@ -49,6 +54,7 @@ export interface ThemeDevState {
 }
 
 export const themeDev = reactive<ThemeDevState>({
+  root: "",
   packs: [],
   key: null,
   status: "idle",
@@ -61,6 +67,46 @@ export const themeDevAvailable = import.meta.env.DEV;
 let timer: ReturnType<typeof setInterval> | null = null;
 let fingerprint = "";
 let generation = 0;
+
+interface StoredWatch {
+  dir: string;
+  key: string;
+}
+
+function readStoredWatch(): StoredWatch | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as Partial<StoredWatch>;
+      if (typeof parsed?.dir === "string" && typeof parsed.key === "string") {
+        return { dir: parsed.dir, key: parsed.key };
+      }
+    } catch {
+      // Older builds stored only the pack key.
+    }
+    // Backwards compatibility with the key-only format.
+    return { dir: DEFAULT_ROOT, key: raw };
+  } catch {
+    return null;
+  }
+}
+
+function persistWatch(dir: string, key: string) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ dir, key } satisfies StoredWatch));
+  } catch {
+    // The preview still works for this session without persistence.
+  }
+}
+
+function clearStoredWatch() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
 
 async function requestJson<T>(path: string): Promise<T> {
   const response = await fetch(`${ENDPOINT}${path}`, { cache: "no-store" });
@@ -78,16 +124,22 @@ async function requestJson<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** Re-scan the dev roots and return the packs currently on disk. */
-export async function refreshThemeDevPacks(): Promise<ThemeDevPack[]> {
-  const data = await requestJson<{ packs: ThemeDevPack[] }>("/packs");
+/** Re-scan `dir` and return the packs currently on disk. */
+export async function refreshThemeDevPacks(dir: string): Promise<ThemeDevPack[]> {
+  const data = await requestJson<{ dir: string; packs: ThemeDevPack[] }>(
+    `/packs?dir=${encodeURIComponent(dir)}`,
+  );
+  themeDev.root = data.dir;
   themeDev.packs = data.packs;
   return data.packs;
 }
 
-async function fetchThemeDevPack(key: string): Promise<{ manifest: ThemeManifest; signature: string }> {
+async function fetchThemeDevPack(
+  root: string,
+  key: string,
+): Promise<{ manifest: ThemeManifest; signature: string }> {
   const data = await requestJson<{ json: string; css: string; mtime: number }>(
-    `/pack?key=${encodeURIComponent(key)}`,
+    `/pack?dir=${encodeURIComponent(root)}&key=${encodeURIComponent(key)}`,
   );
   const manifest = parseThemeManifestJson(data.json);
   if (data.css.trim()) {
@@ -101,9 +153,9 @@ async function fetchThemeDevPack(key: string): Promise<{ manifest: ThemeManifest
   };
 }
 
-async function poll(key: string, run: number) {
+async function poll(root: string, key: string, run: number) {
   try {
-    const { manifest, signature } = await fetchThemeDevPack(key);
+    const { manifest, signature } = await fetchThemeDevPack(root, key);
     if (run !== generation) return;
     if (signature !== fingerprint) {
       fingerprint = signature;
@@ -120,8 +172,8 @@ async function poll(key: string, run: number) {
   }
 }
 
-/** Begin watching `key`; resolves once the first read succeeds or fails. */
-export async function startThemeDev(key: string): Promise<void> {
+/** Begin watching `key` inside `root`; resolves once the first read finishes. */
+export async function startThemeDev(root: string, key: string): Promise<void> {
   generation += 1;
   const run = generation;
   if (timer !== null) {
@@ -129,20 +181,17 @@ export async function startThemeDev(key: string): Promise<void> {
     timer = null;
   }
 
+  themeDev.root = root;
   themeDev.key = key;
   themeDev.status = "loading";
   themeDev.error = "";
   themeDev.updatedAt = null;
   fingerprint = "";
-  try {
-    localStorage.setItem(STORAGE_KEY, key);
-  } catch {
-    // The preview still works for this session without persistence.
-  }
+  persistWatch(root, key);
 
-  await poll(key, run);
+  await poll(root, key, run);
   if (run !== generation) return;
-  timer = setInterval(() => void poll(key, run), POLL_INTERVAL);
+  timer = setInterval(() => void poll(root, key, run), POLL_INTERVAL);
 }
 
 /** Stop watching and restore the installed theme selection. */
@@ -157,30 +206,30 @@ export function stopThemeDev(): void {
   themeDev.error = "";
   themeDev.updatedAt = null;
   fingerprint = "";
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Ignore unavailable storage.
-  }
+  clearStoredWatch();
   useThemeStore().clearDevPack();
 }
 
 /** Resume a watcher left running before a reload during development. */
 export async function resumeThemeDev(): Promise<void> {
-  if (!themeDevAvailable) return;
-  let key: string | null = null;
+  if (!themeDevAvailable || !developerMode.value) return;
+  const stored = readStoredWatch();
+  if (!stored) return;
+  themeDev.root = stored.dir;
   try {
-    key = localStorage.getItem(STORAGE_KEY);
-  } catch {
-    key = null;
-  }
-  if (!key) return;
-  try {
-    await startThemeDev(key);
+    // Re-list first so a moved or deleted pack surfaces as an error instead of
+    // reviving stale UI state.
+    await refreshThemeDevPacks(stored.dir);
+    await startThemeDev(stored.dir, stored.key);
   } catch {
     // Never let a broken dev pack stop the app from booting.
   }
 }
+
+// Leaving developer mode must not leave a hot-reload preview applied.
+watch(developerMode, (enabled) => {
+  if (!enabled) stopThemeDev();
+});
 
 // Recreate the poller after Vite replaces this module during HMR.
 if (import.meta.hot) {

@@ -20,16 +20,15 @@ const host = process.env.TAURI_DEV_HOST;
 /** URL prefix for the dev-only theme-pack hot-reload endpoints. */
 const THEME_DEV_ROUTE = "/__welkin/theme-dev";
 
-/** Directories scanned for unpacked theme packs while the dev server runs. */
-function themeDevRoots(): string[] {
-  const roots = [path.resolve(process.cwd(), "example/themes")];
-  const extra = process.env.WELKIN_THEME_DEV_DIRS;
-  if (extra) {
-    for (const entry of extra.split(path.delimiter)) {
-      if (entry.trim()) roots.push(path.resolve(entry.trim()));
-    }
-  }
-  return [...new Set(roots)];
+/**
+ * Resolve the developer-selected directory. Absolute paths are used as-is;
+ * relative paths are resolved from the project root so the default
+ * `example/themes` keeps working without extra configuration.
+ */
+function resolveThemeDevRoot(raw: string | null): string {
+  const value = raw?.trim();
+  if (!value) throw new Error("missing theme directory");
+  return path.resolve(process.cwd(), value);
 }
 
 async function fileMtime(file: string): Promise<number> {
@@ -41,7 +40,8 @@ async function fileMtime(file: string): Promise<number> {
 }
 
 async function readThemeDevPack(root: string, relative: string) {
-  const dir = path.resolve(root, relative);
+  const safeRelative = relative === "." ? "" : relative;
+  const dir = path.resolve(root, safeRelative);
   if (dir !== root && !dir.startsWith(root + path.sep)) {
     throw new Error("invalid theme pack path");
   }
@@ -66,75 +66,70 @@ interface ThemeDevPackSummary {
   mtime: number;
 }
 
-async function listThemeDevPacks(roots: string[]): Promise<ThemeDevPackSummary[]> {
-  const packs: ThemeDevPackSummary[] = [];
-  for (const [index, root] of roots.entries()) {
-    let names: string[];
+/**
+ * Find packs directly inside `root` and one directory below it. Selecting the
+ * pack folder itself and selecting a parent folder are both supported.
+ */
+async function listThemeDevPacks(root: string): Promise<ThemeDevPackSummary[]> {
+  const names = await fs.readdir(root);
+  const candidates = [""];
+  for (const name of names) {
+    if (name.startsWith(".")) continue;
     try {
-      names = await fs.readdir(root);
+      const stat = await fs.stat(path.join(root, name));
+      if (stat.isDirectory()) candidates.push(name);
+    } catch {
+      // A directory can disappear while scanning.
+    }
+  }
+
+  const packs: ThemeDevPackSummary[] = [];
+  for (const relative of candidates) {
+    const dir = path.resolve(root, relative);
+    const manifestPath = path.join(dir, "theme.json");
+    try {
+      await fs.access(manifestPath);
     } catch {
       continue;
     }
-
-    const candidates = [""];
-    for (const name of names) {
-      if (name.startsWith(".")) continue;
-      try {
-        const stat = await fs.stat(path.join(root, name));
-        if (stat.isDirectory()) candidates.push(name);
-      } catch {
-        // A directory can disappear while scanning.
-      }
+    let id = "";
+    let name = relative || path.basename(root);
+    try {
+      const parsed = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+      if (parsed && typeof parsed.id === "string") id = parsed.id;
+      if (parsed && typeof parsed.name === "string") name = parsed.name;
+    } catch {
+      // A half-written manifest is still listed so the error is visible.
     }
-
-    for (const relative of candidates) {
-      const dir = path.resolve(root, relative);
-      const manifestPath = path.join(dir, "theme.json");
-      try {
-        await fs.access(manifestPath);
-      } catch {
-        continue;
-      }
-      let id = "";
-      let name = relative || path.basename(root);
-      try {
-        const parsed = JSON.parse(await fs.readFile(manifestPath, "utf8"));
-        if (parsed && typeof parsed.id === "string") id = parsed.id;
-        if (parsed && typeof parsed.name === "string") name = parsed.name;
-      } catch {
-        // A half-written manifest is still listed so the error is visible.
-      }
-      const mtime = Math.max(
-        await fileMtime(manifestPath),
-        await fileMtime(path.join(dir, "theme.css")),
-      );
-      const relativeDir = path.relative(process.cwd(), dir);
-      packs.push({
-        key: JSON.stringify([index, relative]),
-        id,
-        name,
-        dir: relativeDir.startsWith("..") ? dir : relativeDir || ".",
-        mtime,
-      });
-    }
+    const mtime = Math.max(
+      await fileMtime(manifestPath),
+      await fileMtime(path.join(dir, "theme.css")),
+    );
+    packs.push({
+      key: relative || ".",
+      id,
+      name,
+      dir: relative || ".",
+      mtime,
+    });
   }
-  return packs;
+  return packs.sort((a, b) => a.dir.localeCompare(b.dir));
 }
 
 /**
- * Serve unpacked theme packs from disk while the dev server runs.
+ * Serve unpacked theme packs from a directory chosen in the UI.
  *
  * Theme packs are normally installed from a file and copied into localStorage.
  * During development that makes every CSS tweak a reinstall. This middleware
- * exposes the example packs (plus any directory in `WELKIN_THEME_DEV_DIRS`) so
- * the frontend can poll and re-apply them. It is never present in a build.
+ * reads an absolute directory supplied by the developer and never exists in a
+ * production build. Pack CSS is intentionally not sandboxed beyond that: the
+ * developer already has full local access.
  */
 function themeDevPlugin(): Plugin {
   return {
     name: "welkin-theme-dev",
     apply: "serve",
     configureServer(server) {
-      const roots = themeDevRoots();
       server.middlewares.use(THEME_DEV_ROUTE, (req, res) => {
         const send = (status: number, body: unknown) => {
           res.statusCode = status;
@@ -145,34 +140,27 @@ function themeDevPlugin(): Plugin {
 
         void (async () => {
           const [pathname, query = ""] = (req.url ?? "/").split("?");
+          const params = new URLSearchParams(query);
+          let root: string;
+          try {
+            root = resolveThemeDevRoot(params.get("dir"));
+          } catch (error) {
+            send(400, { error: error instanceof Error ? error.message : String(error) });
+            return;
+          }
+
           try {
             if (pathname === "/packs") {
-              send(200, { packs: await listThemeDevPacks(roots) });
+              send(200, { dir: root, packs: await listThemeDevPacks(root) });
               return;
             }
             if (pathname === "/pack") {
-              const key = new URLSearchParams(query).get("key");
+              const key = params.get("key");
               if (!key) {
                 send(400, { error: "missing theme pack key" });
                 return;
               }
-              let decoded: unknown;
-              try {
-                decoded = JSON.parse(key);
-              } catch {
-                send(400, { error: "invalid theme pack key" });
-                return;
-              }
-              if (!Array.isArray(decoded) || decoded.length !== 2) {
-                send(400, { error: "invalid theme pack key" });
-                return;
-              }
-              const [index, relative] = decoded;
-              if (!Number.isInteger(index) || typeof relative !== "string" || !roots[index]) {
-                send(404, { error: "unknown theme pack" });
-                return;
-              }
-              send(200, await readThemeDevPack(roots[index], relative));
+              send(200, await readThemeDevPack(root, key));
               return;
             }
             send(404, { error: "not found" });

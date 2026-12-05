@@ -12,7 +12,8 @@
 | `src/style.css` | 令牌定义、浅色 / 暗色配色、Tailwind 映射 |
 | `src/lib/theme.ts` | 主题模型、令牌白名单、清单解析与校验、应用到文档 |
 | `src/lib/themePack.ts` | 从 `.json` / `.zip` 读取主题包 |
-| `src/lib/themeDev.ts` | 开发模式下的主题包热重载：扫描、轮询与状态 |
+| `src/lib/themeDev.ts` | 开发模式下的主题包热重载：目录扫描、轮询与状态 |
+| `src/lib/developerMode.ts` | 开发构建中的「开发者模式」开关与本地持久化 |
 | `vite.config.ts` | 开发服务器提供的主题目录扫描与热重载端点 |
 | `src/stores/theme.ts` | 当前模式、强调色、已安装主题包与持久化 |
 | `src/views/ThemesView.vue` | 主题管理页面 |
@@ -501,24 +502,24 @@ html[data-theme="midnight-ink"] .amll-page {
 
 ### 5.9 开发模式热重载
 
-开发构建（`pnpm dev` 或 `pnpm tauri dev`）会在 **主题管理页** 显示 **开发热重载** 面板。它直接读取未打包的主题目录，保存 `theme.json` 或 `theme.css` 后自动重新校验并应用，不需要重新打包或安装。
+开发构建（`pnpm dev` 或 `pnpm tauri dev`）会在 **设置 → 常规** 中出现 **开发者** 卡片。打开 **开发者模式** 后，**主题管理页** 才会显示 **开发热重载** 面板。它直接读取你选择的未打包主题目录，保存 `theme.json` 或 `theme.css` 后自动重新校验并应用，不需要重新打包或安装。
 
 工作方式：
 
-1. 默认扫描仓库中的 `example/themes/`，每个包含 `theme.json` 的子目录都会出现在下拉列表中。
-2. 需要开发仓库外的主题时，通过 `WELKIN_THEME_DEV_DIRS` 追加目录；多个目录用系统路径分隔符分隔（Linux / macOS 为 `:`，Windows 为 `;`）：
+1. 打开 **设置 → 常规 → 开发者 → 开发者模式**。该开关只存在于开发构建，保存在本机，不会同步，也不会出现在正式版中。
+2. 进入 **设置 → 外观 → 管理主题**，在 **开发热重载** 面板中选择目录。点击 **选择目录** 会打开系统目录选择器；也可以直接输入绝对路径，或相对项目根目录的路径（默认是 `example/themes`）。
+3. 点击 **加载目录** 扫描。目录本身或其一级子目录中包含 `theme.json` 时就会被列出。
+4. 选择主题并点击 **开始热重载**。应用会轮询选中的文件（约 700 ms），发生修改后立即重新应用。
+5. 预览期间可以正常切换浅色 / 暗色与主题色；预览包不会写入已安装列表，停止后恢复进入预览前的主题。
+6. 如果保存到一半导致 JSON / 清单校验失败，面板会显示错误并保留上一次有效的预览；修正文件后自动恢复。
 
-   ```bash
-   WELKIN_THEME_DEV_DIRS="$HOME/themes" pnpm tauri dev
-   ```
+不需要把主题放进仓库的 `example/themes`：你可以选择任意本地目录。之前的 `WELKIN_THEME_DEV_DIRS` 环境变量已移除，目录完全由界面选择并记录。
 
-3. 选择主题并点击 **开始热重载**。应用会轮询选中的文件（约 700 ms），发生修改后立即重新应用。
-4. 预览期间可以正常切换浅色 / 暗色与主题色；预览包不会写入已安装列表，停止后恢复进入预览前的主题。
-5. 如果保存到一半导致 JSON / 清单校验失败，面板会显示错误并保留上一次有效的预览；修正文件后自动恢复。
-
-实现上，`vite.config.ts` 的 `themeDevPlugin` 只存在于开发服务器，提供只读的目录扫描与文件读取端点；生产构建不会启用，也不会读取本地主题目录。热重载状态保存在 `welkin-theme-dev`（仅记录当前监听的目录），重启开发服务器后会自动恢复上一次的监听。
+实现上，`vite.config.ts` 的 `themeDevPlugin` 只存在于开发服务器，提供只读的目录扫描与文件读取端点；生产构建不会启用，也不会读取本地主题目录。热重载状态保存在 `welkin-theme-dev`（记录当前目录与选中的主题 key），页面重载或重启开发服务器后会自动恢复上一次的监听。
 
 > 热重载只适用于开发模式。发布给用户的主题仍然必须打包为 `.json` / `.zip` 并通过安装流程写入。
+
+> 安全提示：开发中间件会按界面传入的路径读取本机任意目录中的 `theme.json` / `theme.css`。它只监听 `localhost`、只存在于开发服务器，并且需要一个同时包含 `theme.json` 的目录才会返回内容。不要把开发服务器暴露到公网。
 
 ---
 
@@ -600,7 +601,7 @@ html[data-theme="midnight-ink"] .amll-page {
 1. `index.html` 的预启动脚本先读取 `welkin-theme` / `welkin-accent`，并尝试应用当前主题包的令牌与已保存的主题色变体，尽量让首屏直接使用正确配色。
 2. Pinia 主题 store 读取 `welkin-theme-pack` 与 `welkin-theme-packs`，重新校验已安装清单。
 3. 如果当前主题包仍然存在，则应用其令牌、主题色变体与 CSS；否则回退到内置主题并修正存储值。
-4. 开发构建若存在 `welkin-theme-dev`，会恢复热重载监听，并以磁盘上的最新内容覆盖预览；该预览不写入已安装列表。
+4. 开发构建若开启了开发者模式且存在 `welkin-theme-dev`，会恢复热重载监听，并以磁盘上的最新内容覆盖预览；该预览不写入已安装列表。
 
 > 预启动脚本只做最小化解析；清单损坏或校验失败时，store 会修正状态。若主题包携带自定义 CSS，首屏可能短暂缺少这些样式，随后补齐。
 
@@ -615,7 +616,8 @@ html[data-theme="midnight-ink"] .amll-page {
 | `welkin-theme-pack` | 当前主题包 id 或 `"default"` | 新增 |
 | `welkin-theme-packs` | 已安装主题包清单数组的 JSON | 新增 |
 | `welkin-theme-pack-accents` | 每个主题包上次选择的主题色 id，JSON 对象 | 新增 |
-| `welkin-theme-dev` | 开发模式热重载当前监听的目录 key | 仅开发模式写入，生产构建不读取 |
+| `welkin-theme-dev` | 开发模式热重载的目录与选中的主题 key，JSON 对象 | 仅开发模式写入，生产构建不读取 |
+| `welkin-developer-mode` | 开发者模式开关（`"0"` / `"1"`） | 仅开发构建写入，正式版固定为关闭 |
 
 说明：
 
@@ -751,26 +753,28 @@ theme.apply();                          // 手动重新应用
 const themeDevAvailable: boolean; // import.meta.env.DEV
 
 interface ThemeDevPack {
-  key: string;   // 中间件使用的目录 key
+  key: string;   // 中间件使用的包目录 key（相对所选根目录）
   id: string;    // 清单 id（清单无效时为空）
   name: string;  // 清单名称或目录名
-  dir: string;   // 仓库相对目录，用于界面展示
+  dir: string;   // 相对所选根目录的目录，用于界面展示
   mtime: number;
 }
 
-const themeDev: ThemeDevState; // { packs, key, status, error, updatedAt }
+const themeDev: ThemeDevState; // { root, packs, key, status, error, updatedAt }
 
-function refreshThemeDevPacks(): Promise<ThemeDevPack[]>;
-function startThemeDev(key: string): Promise<void>;
+function refreshThemeDevPacks(dir: string): Promise<ThemeDevPack[]>;
+function startThemeDev(root: string, key: string): Promise<void>;
 function stopThemeDev(): void;
 function resumeThemeDev(): Promise<void>;
 ```
 
-- `refreshThemeDevPacks()` 请求开发中间件的目录列表。
-- `startThemeDev()` 每 700 ms 读取一次选中目录的 `theme.json` / `theme.css`，变化时调用 `theme.applyDevPack()`。
+- `refreshThemeDevPacks(dir)` 请求开发中间件扫描所选目录；相对路径按项目根目录解析。
+- `startThemeDev(root, key)` 每 700 ms 读取一次选中包目录的 `theme.json` / `theme.css`，变化时调用 `theme.applyDevPack()`。
 - 清单校验失败时保留上一次有效预览，并在面板中显示错误。
 - `stopThemeDev()` 清除 `welkin-theme-dev` 并恢复到进入预览前的主题。
-- `resumeThemeDev()` 只在开发构建的启动阶段调用。
+- `resumeThemeDev()` 只在开发构建的启动阶段、且开发者模式开启时调用；它从 `welkin-theme-dev` 读取目录与 key 后恢复监听。
+
+开发者模式本身在 `src/lib/developerMode.ts` 中：`developerMode` 是响应式开关，持久化到 `welkin-developer-mode`；`developerModeAvailable` 等于 `import.meta.env.DEV`，正式构建中开关为 `false`，界面也不会显示。
 
 ### 9.6 新增一个主题令牌
 
@@ -837,8 +841,10 @@ function resumeThemeDev(): Promise<void>;
 ### 开发热重载没有出现
 
 - **开发热重载** 面板只在 `pnpm dev` / `pnpm tauri dev` 下显示，生产安装包不会出现。
-- 默认扫描 `example/themes/`；仓库外的目录需要写入 `WELKIN_THEME_DEV_DIRS`，并重启开发服务器。
-- 目录必须直接包含 `theme.json`；只读取每个根目录及其一层子目录。
+- 需要先在 **设置 → 常规 → 开发者** 中打开 **开发者模式**。
+- 目录可以任意选择，不必放在 `example/themes`；相对路径按项目根目录解析。
+- 目录本身或它的一级子目录必须包含 `theme.json`。
+- 浏览器里没有系统目录选择器时，请手动输入路径。
 - 如果面板显示读取失败，先修正 JSON；上一次有效的预览会保留在屏幕上。
 
 ### 首屏样式与自定义 CSS
@@ -878,7 +884,7 @@ function resumeThemeDev(): Promise<void>;
 - 作者信息与安全警告
 - 主题包 CSS 注入与清理
 - 本地持久化与损坏数据容错
-- 开发模式主题包热重载（开发服务器只读扫描本地目录）
+- 开发模式主题包热重载（开发者开关 + 任意本地目录，开发服务器只读扫描）
 
 尚未实现：
 

@@ -21,6 +21,7 @@ import { useWindowBehaviorStore } from "../stores/windowBehavior";
 import { useUpdateStore } from "../stores/update";
 import { useCacheStore } from "../stores/cache";
 import { isDesktop } from "../lib/desktopLyric";
+import { developerMode, developerModeAvailable, setDeveloperMode } from "../lib/developerMode";
 import { useThemeStore } from "../stores/theme";
 import LyricsSettings from "../components/LyricsSettings.vue";
 import DesktopLyricSettings from "../components/DesktopLyricSettings.vue";
@@ -36,6 +37,10 @@ function modeSupported(next: Theme) {
 }
 function accentTitle(item: { key?: string; name?: string }) {
   return item.key ? t(item.key) : (item.name ?? "");
+}
+/** Developer mode is a dev-build-only switch, kept on this device. */
+function onDeveloperModeChange(event: Event) {
+  setDeveloperMode((event.target as HTMLInputElement).checked);
 }
 const { t, locale } = useI18n();
 const appVersion = pkg.version;
@@ -364,6 +369,17 @@ button.text-dim:hover:not(:disabled) {
             <div class="flex justify-end border-t border-line pt-4">
               <button type="button" class="ak-clip-tr flex h-10 items-center gap-2 bg-accent px-5 text-[13px] font-bold uppercase tracking-[0.25em] text-accent-fg" @click="emit('themes')"><Palette :size="15" />{{ t("settings.appearance.themes") }}</button>
             </div>
+          </div>
+        </section>
+
+        <section v-if="developerModeAvailable" class="ak-frame grid gap-6 border border-dashed border-line bg-surface p-6 lg:grid-cols-[1fr_1.3fr]">
+          <div><h2 class="text-sm font-bold uppercase tracking-[0.2em]">{{ t("settings.developer.title") }}</h2><p class="mt-2 text-sm text-muted">{{ t("settings.developer.desc") }}</p></div>
+          <div class="grid gap-3">
+            <div class="flex items-center justify-between gap-4">
+              <span class="text-[13px] font-semibold uppercase tracking-[0.2em] text-dim">{{ t("settings.developer.mode") }}</span>
+              <input :checked="developerMode" class="ak-switch shrink-0" type="checkbox" :aria-label="t('settings.developer.mode')" @change="onDeveloperModeChange" />
+            </div>
+            <p class="text-[11px] leading-relaxed text-dim">{{ t("settings.developer.hint") }}</p>
           </div>
         </section>
 
