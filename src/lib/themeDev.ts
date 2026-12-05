@@ -10,15 +10,15 @@
  * which makes iterating on a pack slow. While the Vite dev server runs, a small
  * middleware (`themeDevPlugin` in `vite.config.ts`) exposes unpacked packs from
  * any directory chosen by the developer. This module polls the selected pack
- * and re-applies it when `theme.json` or `theme.css` changes, without touching
- * the installed pack list.
+ * and re-applies it when `theme.json`, `theme.css` or `lyrics.html` changes,
+ * without touching the installed pack list.
  *
  * Nothing here contacts the dev middleware in a production build: the UI is
  * hidden, and `resume()` is only called behind `import.meta.env.DEV`.
  */
 
 import { reactive, watch } from "vue";
-import { parseThemeManifestJson } from "./theme";
+import { normalizeLyricsHtml, parseThemeManifestJson } from "./theme";
 import type { ThemeManifest } from "./theme";
 import { useThemeStore } from "../stores/theme";
 import { developerMode } from "./developerMode";
@@ -138,18 +138,21 @@ async function fetchThemeDevPack(
   root: string,
   key: string,
 ): Promise<{ manifest: ThemeManifest; signature: string }> {
-  const data = await requestJson<{ json: string; css: string; mtime: number }>(
+  const data = await requestJson<{ json: string; css: string; lyrics: string; mtime: number }>(
     `/pack?dir=${encodeURIComponent(root)}&key=${encodeURIComponent(key)}`,
   );
   const manifest = parseThemeManifestJson(data.json);
   if (data.css.trim()) {
     manifest.css = [manifest.css, data.css].filter(Boolean).join("\n\n");
   }
+  if (data.lyrics.trim()) {
+    manifest.lyricsHtml = normalizeLyricsHtml(data.lyrics);
+  }
   return {
     manifest,
     // Include the text so two quick saves within the filesystem's mtime
     // resolution still count as a change.
-    signature: `${data.mtime}\u0000${data.json}\u0000${data.css}`,
+    signature: `${data.mtime}\u0000${data.json}\u0000${data.css}\u0000${data.lyrics}`,
   };
 }
 

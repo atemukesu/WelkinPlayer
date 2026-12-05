@@ -150,6 +150,12 @@ export interface ThemeManifest {
   defaultAccent?: string;
   /** Optional trusted CSS applied while the pack is active. */
   css?: string;
+  /**
+   * Optional single-file HTML that replaces the default full-screen lyrics page
+   * while the pack is active. It runs in a sandboxed iframe (scripts allowed,
+   * same-origin access denied) and talks to the app through `window.welkin`.
+   */
+  lyricsHtml?: string;
 }
 
 const MAX_ID_LENGTH = 64;
@@ -157,6 +163,7 @@ const MAX_NAME_LENGTH = 80;
 const MAX_CATEGORY_LENGTH = 40;
 const MAX_ACCENTS = 16;
 const MAX_CSS_LENGTH = 256 * 1024;
+const MAX_LYRICS_HTML_LENGTH = 512 * 1024;
 const THEME_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 
 /** Whether an arbitrary value is one of the supported accent ids. */
@@ -302,6 +309,17 @@ function parseAccents(raw: unknown): ThemeAccentDefinition[] | undefined {
 }
 
 /**
+ * Validate a custom lyrics page from any source (inline manifest, sibling
+ * `lyrics.html`, or the dev middleware) and return a trimmed payload.
+ */
+export function normalizeLyricsHtml(value: string): string {
+  if (value.length > MAX_LYRICS_HTML_LENGTH) {
+    throw new Error("theme lyrics page is too large");
+  }
+  return value.trim() ? value : "";
+}
+
+/**
  * Parse and validate an untrusted manifest (a parsed JSON object).
  *
  * Throws with a user-readable message when the manifest cannot be used. The
@@ -363,6 +381,14 @@ export function parseThemeManifest(raw: unknown): ThemeManifest {
     if (raw.css.trim()) css = raw.css;
   }
 
+  let lyricsHtml: string | undefined;
+  if (raw.lyricsHtml !== undefined) {
+    if (typeof raw.lyricsHtml !== "string") {
+      throw new Error("theme manifest lyricsHtml must be a string");
+    }
+    if (raw.lyricsHtml.trim()) lyricsHtml = normalizeLyricsHtml(raw.lyricsHtml);
+  }
+
   return {
     schemaVersion: 2,
     id,
@@ -376,6 +402,7 @@ export function parseThemeManifest(raw: unknown): ThemeManifest {
     accents,
     defaultAccent: accents ? defaultAccent : undefined,
     css,
+    lyricsHtml,
   };
 }
 

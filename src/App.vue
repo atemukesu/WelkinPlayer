@@ -65,6 +65,7 @@ import UpdateModal from "./components/UpdateModal.vue";
 import ProfileConflictDialog from "./components/ProfileConflictDialog.vue";
 import LibraryView from "./views/LibraryView.vue";
 import PlayerView from "./views/PlayerView.vue";
+import HtmlLyricsView from "./views/HtmlLyricsView.vue";
 import SettingsView from "./views/SettingsView.vue";
 import SponsorView from "./views/SponsorView.vue";
 import TracksView from "./views/TracksView.vue";
@@ -121,6 +122,10 @@ const viewingTrack = ref<Track | null>(null);
 const showQueue = ref(false);
 /** Whether the AMLL full-screen player should be open. */
 const amllActive = computed(() => view.value === "player" && !!player.currentTrack && lyrics.useAmll);
+/** A pack's single-file HTML lyrics page replaces the default player (not AMLL). */
+const customLyricsHtml = computed(() =>
+  lyrics.useAmll ? "" : (appearance.appliedPack?.lyricsHtml ?? ""),
+);
 /** Stays true until AmllPlayerView finishes its slide-out, then it unmounts. */
 const amllMounted = ref(false);
 watch(amllActive, (active) => { if (active) amllMounted.value = true; }, { immediate: true });
@@ -425,7 +430,10 @@ listen<TransitionStatus>("playback:transition", (event) => {
 
 <template>
   <AmllPlayerView v-if="amllMounted && player.currentTrack" :active="amllActive" :return-view="baseView" @navigate="returnFromPlayer" @closed="amllMounted = false" />
-  <Transition name="slide"><PlayerView v-if="view === 'player' && player.currentTrack && !lyrics.useAmll" :return-view="baseView" @navigate="returnFromPlayer" @queue="toggleQueue" @open-artist="openArtist" @open-album="openAlbum" /></Transition>
+  <Transition name="slide">
+    <HtmlLyricsView v-if="view === 'player' && player.currentTrack && customLyricsHtml" :html="customLyricsHtml" :return-view="baseView" @navigate="returnFromPlayer" />
+    <PlayerView v-else-if="view === 'player' && player.currentTrack && !lyrics.useAmll" :return-view="baseView" @navigate="returnFromPlayer" @queue="toggleQueue" @open-artist="openArtist" @open-album="openAlbum" />
+  </Transition>
   <Transition name="info"><TrackInfoView v-if="view === 'track-info' && viewingTrack" :path="viewingTrack.path ?? null" :source-id="viewingTrack.sourceId" @back="closeOverlay" /></Transition>
   <Transition name="info"><LyricsEditorView v-if="view === 'lyrics-edit' && editingLyricsTrack" :path="editingLyricsTrack.path ?? null" :source-id="editingLyricsTrack.sourceId" @back="closeOverlay" @friendly-error="showError" /></Transition>
   <Transition name="info"><TrackEditorView v-if="view === 'track-edit' && editingTrack" :path="editingTrack.path ?? null" :source-id="editingTrack.sourceId" @back="closeOverlay" @friendly-error="showError" /></Transition>

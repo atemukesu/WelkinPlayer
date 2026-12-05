@@ -12,10 +12,12 @@
 | `src/style.css` | 令牌定义、浅色 / 暗色配色、Tailwind 映射 |
 | `src/lib/theme.ts` | 主题模型、令牌白名单、清单解析与校验、应用到文档 |
 | `src/lib/themePack.ts` | 从 `.json` / `.zip` 读取主题包 |
+| `src/lib/lyricsHtml.ts` | 单文件 HTML 歌词页的沙箱桥接与文档构建 |
 | `src/lib/themeDev.ts` | 开发模式下的主题包热重载：目录扫描、轮询与状态 |
 | `src/lib/developerMode.ts` | 开发构建中的「开发者模式」开关与本地持久化 |
 | `vite.config.ts` | 开发服务器提供的主题目录扫描与热重载端点 |
 | `src/stores/theme.ts` | 当前模式、强调色、已安装主题包与持久化 |
+| `src/views/HtmlLyricsView.vue` | 在沙箱 iframe 中渲染主题包自带的歌词页 |
 | `src/views/ThemesView.vue` | 主题管理页面 |
 | `src/App.vue` | 主题管理页路由、返回逻辑与全局挂载 |
 | `src/components/SoundSettings.vue` | 声音设置中的主题入口 |
@@ -32,7 +34,7 @@ Welkin 的主题系统遵循以下原则：
 2. **令牌分层**：语义令牌可以被主题包覆盖；组件令牌由语义令牌派生，不允许主题包直接改写。
 3. **强调色归用户所有，主题包可提供变体**：浅色 / 暗色与强调色是每台设备的偏好。主题包可以声明自己的主题色变体，但选择权仍在用户；切回内置主题时恢复用户原先的内置强调色。
 4. **主题包按设备保存**：主题不会写入跨设备同步的 profile，避免一台设备的外观影响另一台。
-5. **受控逃生口**：主题包可以携带自定义 CSS，但安装前必须展示作者信息与安全警告，并由用户明确确认。
+5. **受控逃生口**：主题包可以携带自定义 CSS，并可用单文件 HTML 替换全屏歌词页；安装前必须展示作者信息、脚本执行说明与安全警告，并由用户明确确认。
 6. **向后兼容**：继续使用 `welkin-theme`、`welkin-accent` 两个旧存储键，旧版本留下的设置可以无缝读取。
 
 ---
@@ -63,6 +65,7 @@ Welkin 的主题系统遵循以下原则：
 - 描述与主页（如果有）
 - 主题色变体数量
 - 是否包含自定义 CSS
+- 是否包含自定义歌词页（`lyrics.html`）
 - 安全警告
 
 只有点击 **我已了解风险，安装** 后才会真正写入。安装完成后默认立即启用。
@@ -277,7 +280,8 @@ ZIP 结构示例：
 ```
 my-theme.zip
 ├─ theme.json      # 必需
-└─ theme.css       # 可选
+├─ theme.css       # 可选
+└─ lyrics.html     # 可选：替换全屏歌词页
 ```
 
 `theme.json` 可以位于压缩包根目录，也可以位于任意子目录（按文件名匹配，大小写不敏感）：
@@ -286,10 +290,11 @@ my-theme.zip
 my-theme.zip
 └─ my-theme/
    ├─ theme.json
-   └─ theme.css
+   ├─ theme.css
+   └─ lyrics.html
 ```
 
-如果同时存在 `theme.json` 内的 `css` 字段与同目录的 `theme.css`，两者会按顺序拼接后一起注入。
+如果同时存在 `theme.json` 内的 `css` 字段与同目录的 `theme.css`，两者会按顺序拼接后一起注入。同目录的 `lyrics.html` 会覆盖清单里的内联 `lyricsHtml` 字段。
 
 ### 5.2 清单字段
 
@@ -309,6 +314,7 @@ my-theme.zip
 | `accents` | `array` | 否 | 主题包声明的主题色变体，最多 16 个 |
 | `defaultAccent` | `string` | 否 | 默认主题色变体 id，必须存在于 `accents` 中；省略时使用第一个 |
 | `css` | `string` | 否 | 自定义 CSS，最大 256 KiB |
+| `lyricsHtml` | `string` | 否 | 内联单文件 HTML 歌词页，最大 512 KiB；通常改用同目录的 `lyrics.html` |
 
 ### 5.3 主题色变体（`accents`）
 
@@ -386,6 +392,7 @@ my-theme.zip
 | 主题色变体 | 可覆盖语义令牌与 `accent` / `accent-fg`；每个变体不能为空 |
 | `defaultAccent` | 必须匹配已声明的主题色 id |
 | CSS | 清单内的 `css` 字段最大 256 KiB；`theme.css` 只受单文件 8 MiB 限制，两者拼接后不额外校验长度 |
+| 歌词页 | 清单内 `lyricsHtml` 最大 512 KiB；`lyrics.html` 只受单文件 8 MiB 限制，超出 512 KiB 会在解析时被拒绝 |
 | 单个文件大小 | 最大 8 MiB |
 | ZIP 压缩方式 | 仅 store（0）与 deflate（8）；不支持 zip64 |
 
@@ -480,10 +487,11 @@ html[data-theme="midnight-ink"] .amll-page {
 2. 创建 `theme.json`，填写 `id`、`name`、`category` 与 `variants`。
 3. 如果需要自己的主题色，在 `accents` 中声明变体，并用 `defaultAccent` 指定默认项。
 4. 如果需要额外样式，创建 `theme.css`，并尽量用 `html[data-theme="你的-id"]` 限定作用范围。
-5. 在开发模式下使用热重载边改边看（见 5.9），无需反复打包和安装。
-6. 确认无误后，将两个文件打包为 `midnight-ink.zip`，或直接使用 `theme.json`。
-7. 打开 **设置 → 外观 → 管理主题 → 安装主题包**，选择文件并确认安全提示。
-8. 在浅色和暗色模式下分别检查每个主题色变体、文字对比度、按钮、菜单、播放页与设置页。
+5. 如果需要替换全屏歌词页，创建 `lyrics.html`（见 5.10）。
+6. 在开发模式下使用热重载边改边看（见 5.9），无需反复打包和安装。
+7. 确认无误后，将文件打包为 `midnight-ink.zip`，或直接使用 `theme.json`。
+8. 打开 **设置 → 外观 → 管理主题 → 安装主题包**，选择文件并确认安全提示。
+9. 在浅色和暗色模式下分别检查每个主题色变体、文字对比度、按钮、菜单、播放页与设置页。
 
 > 如果给专辑封面加圆角，不要只给 `img` 写 `border-radius`。封面父容器通常带有纯色占位背景，只圆图片会让四角露出底色。应同时圆角父容器，并让图片继承它，例如：
 >
@@ -502,7 +510,7 @@ html[data-theme="midnight-ink"] .amll-page {
 
 ### 5.9 开发模式热重载
 
-开发构建（`pnpm dev` 或 `pnpm tauri dev`）会在 **设置 → 常规** 中出现 **开发者** 卡片。打开 **开发者模式** 后，**主题管理页** 才会显示 **开发热重载** 面板。它直接读取你选择的未打包主题目录，保存 `theme.json` 或 `theme.css` 后自动重新校验并应用，不需要重新打包或安装。
+开发构建（`pnpm dev` 或 `pnpm tauri dev`）会在 **设置 → 常规** 中出现 **开发者** 卡片。打开 **开发者模式** 后，**主题管理页** 才会显示 **开发热重载** 面板。它直接读取你选择的未打包主题目录，保存 `theme.json`、`theme.css` 或 `lyrics.html` 后自动重新校验并应用，不需要重新打包或安装。
 
 工作方式：
 
@@ -519,7 +527,164 @@ html[data-theme="midnight-ink"] .amll-page {
 
 > 热重载只适用于开发模式。发布给用户的主题仍然必须打包为 `.json` / `.zip` 并通过安装流程写入。
 
-> 安全提示：开发中间件会按界面传入的路径读取本机任意目录中的 `theme.json` / `theme.css`。它只监听 `localhost`、只存在于开发服务器，并且需要一个同时包含 `theme.json` 的目录才会返回内容。不要把开发服务器暴露到公网。
+> 安全提示：开发中间件会按界面传入的路径读取本机任意目录中的 `theme.json` / `theme.css` / `lyrics.html`。它只监听 `localhost`、只存在于开发服务器，并且需要一个同时包含 `theme.json` 的目录才会返回内容。不要把开发服务器暴露到公网。
+
+### 5.10 单文件歌词页（`lyrics.html`）
+
+主题包可以携带一个 `lyrics.html`，在主题启用时替换**经典全屏播放页**（`src/views/PlayerView.vue` 那一套布局），而不是 AMLL 渲染器。也就是说：
+
+- 默认（未开启「使用 AMLL 歌词」）且当前主题包提供 `lyrics.html` 时，点击播放页会显示这个 HTML。
+- 开启 AMLL 后仍使用 AMLL 播放页，主题包的 `lyrics.html` 不会介入。
+- 页面占满整个全屏播放区域，`PlayerView` 的封面、进度条、按钮和歌词列表都不再渲染。
+- 页面按 `Esc` 会退出播放页；也可以调用桥接命令关闭。
+
+示例见 [`example/themes/vector/lyrics.html`](../example/themes/vector/lyrics.html)。它的布局刻意沿用经典播放页：左侧封面与播放控制，右侧歌词；你可以整体重写。
+
+#### 5.10.1 运行环境
+
+`lyrics.html` 运行在一个 **sandbox iframe** 中：
+
+- `sandbox="allow-scripts"`，没有 `allow-same-origin`。页面拿不到父应用的 DOM、`localStorage` 或 Tauri IPC 对象。
+- 页面通过 `window.parent.postMessage` 与父应用通信，父应用只接受来自这个 iframe 的消息。
+- 父应用会把主题令牌写成 iframe 根元素的 CSS 变量，并把 `data-mode`、`data-accent`、`data-theme` 设到根元素上。
+- 页面中的脚本可以运行。为支持单文件模式，应用 CSP 的 `script-src` 增加了 `'unsafe-inline'`，iframe 也会继承这条策略；这是本功能对主界面 CSP 的已知取舍。iframe 本身没有同源权限，因此仍不能读取应用 DOM 或存储。
+- `connect-src` 仍然受限，页面不能任意请求公网 API。图片建议使用 `data:` URL；ZIP 中 `lyrics.html` 之外的资源不会被打包或解压。
+- 页面加载失败或脚本报错时 iframe 会空白；按 `Esc` 或切换主题即可退出。
+
+#### 5.10.2 `window.welkin`
+
+父应用会在页面自己的脚本执行前注入一个只读的全局对象：
+
+```ts
+interface WelkinLyricsBridge {
+  version: 1;
+  readonly state: WelkinLyricsState;
+  readonly track: TrackPayload | null;
+  readonly lyrics: LyricsPayload | null;
+  readonly progress: ProgressPayload | null;
+  readonly theme: ThemePayload | null;
+  readonly settings: SettingsPayload | null;
+
+  /** 订阅状态；回调会立即收到当前状态，返回取消订阅函数。 */
+  onState(callback: (state: WelkinLyricsState, message: BridgeMessage) => void): () => void;
+
+  /** 向应用发送播放指令。 */
+  command(name: CommandName, value?: unknown): void;
+
+  /** 等价于 command("close")。 */
+  close(): void;
+}
+```
+
+状态对象字段：
+
+```ts
+interface TrackPayload {
+  id: number;
+  title: string;
+  artist: string;
+  album: string;
+  cover: string;       // 封面 URL；没有时为空字符串
+  color: string;       // 主色，可用于背景渐变
+  path: string;
+  sourceId: string;
+  durationText: string;
+}
+
+interface LyricsPayload {
+  status: "idle" | "loading" | "ready" | "error";
+  hasLyrics: boolean;
+  suppressed: boolean; // 用户禁用了这首歌的歌词
+  lines: Array<{
+    id?: string;
+    startTime: number; // 毫秒
+    endTime: number;   // 毫秒
+    words: Array<{
+      word: string;
+      startTime: number;
+      endTime: number;
+      ruby?: Array<{ word: string; startTime: number; endTime: number }>;
+    }>;
+    translatedLyric: string;
+    romanLyric: string;
+    isBG: boolean;    // 背景和声
+    isDuet: boolean;  // 对唱第二声部
+  }>;
+}
+
+interface ProgressPayload {
+  isPlaying: boolean;
+  position: number;      // 秒
+  duration: number;      // 秒
+  progress: number;      // 0–100
+  bufferedProgress: number;
+  volume: number;        // 0–100
+  muted: boolean;
+  repeat: "off" | "all" | "one";
+  shuffle: boolean;
+  orderLocked: boolean;
+  activeIndex: number;   // 主歌词行索引，没有时为 -1
+  activeIndices: number[]; // 所有当前活跃行（含背景 / 对唱）
+  outputRate: number;
+}
+
+interface ThemePayload {
+  id: string;      // 主题包 id；内置主题为空字符串
+  mode: "light" | "dark";
+  accent: string;
+  tokens: Record<string, string>; // --bg / --surface / --accent ...
+}
+
+interface SettingsPayload {
+  lineSize: number;
+  translationSize: number;
+  lineSpacing: number;
+  translate: boolean;
+  ruby: boolean;
+  fontWeight: number;
+  fontFamilies: string[];
+}
+```
+
+`message.type` 为 `track` / `lyrics` / `progress` / `theme` / `settings` / `state` / `init`。`progress` 约每 100 ms 推送一次；`lyrics` 只在歌词数据变化时推送，避免重复传输整份歌词。
+
+支持的播放指令：
+
+| `command` | `value` | 作用 |
+| --- | --- | --- |
+| `toggle` | — | 播放 / 暂停 |
+| `play` / `pause` | — | 明确播放或暂停 |
+| `next` / `previous` | — | 上一首 / 下一首 |
+| `seek` | 秒 | 跳到绝对时间 |
+| `seek-progress` | 0–100 | 按百分比跳转 |
+| `volume` | 0–100 | 设置音量 |
+| `mute` | — | 切换静音 |
+| `shuffle` | 可选布尔值 | 切换或设置随机播放 |
+| `repeat` | — | 循环关闭 → 全部 → 单曲 |
+| `close` | — | 退出全屏播放页 |
+
+#### 5.10.3 主题令牌与样式
+
+注入时，页面根元素已经有当前主题的 CSS 变量，例如：
+
+```css
+body {
+  background: var(--bg);
+  color: var(--fg);
+  accent-color: var(--accent);
+}
+```
+
+可直接使用的变量包括 `--bg`、`--surface`、`--elevated`、`--fg`、`--muted`、`--dim`、`--line`、`--line-strong`、`--hover`、`--active`、`--scrim`、`--shadow`、`--success`、`--warning`、`--danger`、`--info`、`--accent`、`--accent-fg`。变量会随浅色 / 暗色和主题色切换实时更新。
+
+#### 5.10.4 开发与打包
+
+- 开发热重载会同时监视 `lyrics.html`；保存后 iframe 会重新加载并自动恢复状态。
+- ZIP 包会读取与 `theme.json` 同目录（或子目录）的 `lyrics.html`；单文件 JSON 清单则使用内联的 `lyricsHtml` 字段。
+- 已安装主题包会把 HTML 一起写入 `localStorage`，所以文件越大越占配额。
+- 发布前请在窄屏、浅色 / 暗色、有歌词 / 无歌词、逐字 / 仅行级时间戳下分别检查。
+
+> 安全提示：`lyrics.html` 可以执行脚本。虽然它在无同源的沙箱中运行、不能读取应用页面或本地存储，但可以向应用发送播放指令并加载允许范围内的网络资源。安装前会单独提示这一点，只应安装可信来源的歌词页。
 
 ---
 
@@ -567,7 +732,7 @@ html[data-theme="midnight-ink"] .amll-page {
 选择文件
   → 读取 .json / .zip
   → 解析清单
-  → 校验 schema、id、name、令牌、主题色变体、CSS 大小
+  → 校验 schema、id、name、令牌、主题色变体、CSS 与歌词页大小
   → 展示作者信息与安全警告
   → 用户确认
   → 写入已安装列表
@@ -583,6 +748,7 @@ html[data-theme="midnight-ink"] .amll-page {
 ### 7.3 激活
 
 - 激活主题包时，如果当前模式不被支持，会自动切换到可用模式。
+- 主题包提供 `lyricsHtml` 时，未开启 AMLL 的全屏播放页会改为该单文件 HTML（见 5.10）。
 - 主题包声明了 `accents` 时，主题色选择器切换为该包的变体；未声明时继续使用内置六色。
 - 激活内置主题不会删除已安装的主题包，只是不再应用它们。
 - 切换主题色不会取消当前主题包；主题包声明的选择按主题分别保存。
@@ -622,7 +788,7 @@ html[data-theme="midnight-ink"] .amll-page {
 说明：
 
 - 所有外观设置都是 **设备本地** 的，不写入同步 profile。
-- 主题包包含 CSS 时会占用较多空间；`localStorage` 写入失败会被静默忽略，当前会话仍然可用，但重启后可能丢失。若安装大量大体积主题包，建议删除不用的主题。
+- 主题包包含 CSS 或 `lyricsHtml` 时会占用较多空间；`localStorage` 写入失败会被静默忽略，当前会话仍然可用，但重启后可能丢失。若安装大量大体积主题包，建议删除不用的主题。
 - 损坏的已安装清单条目会在启动时被跳过，不会导致整个主题列表不可用。
 
 ---
@@ -693,6 +859,7 @@ interface ThemeManifest {
   accents?: ThemeAccentDefinition[];
   defaultAccent?: string;
   css?: string;
+  lyricsHtml?: string; // 可选单文件歌词页
 }
 
 interface ThemeAccentDefinition {
@@ -713,8 +880,8 @@ interface ThemeAccentDefinition {
 function readThemePackFile(file: File): Promise<ThemeManifest>;
 ```
 
-- `.json`：直接读取并校验。
-- `.zip`：读取中央目录，解压 `theme.json` 与可选的 `theme.css`，支持 store 与 deflate。
+- `.json`：直接读取并校验；可用内联 `lyricsHtml` 字段携带歌词页。
+- `.zip`：读取中央目录，解压 `theme.json`、可选的 `theme.css` 与可选的 `lyrics.html`，支持 store 与 deflate。
 - 依赖平台提供 `DecompressionStream("deflate-raw")`；不支持时会返回可读错误。
 
 ### 9.4 `src/stores/theme.ts`
@@ -769,7 +936,7 @@ function resumeThemeDev(): Promise<void>;
 ```
 
 - `refreshThemeDevPacks(dir)` 请求开发中间件扫描所选目录；相对路径按项目根目录解析。
-- `startThemeDev(root, key)` 每 700 ms 读取一次选中包目录的 `theme.json` / `theme.css`，变化时调用 `theme.applyDevPack()`。
+- `startThemeDev(root, key)` 每 700 ms 读取一次选中包目录的 `theme.json` / `theme.css` / `lyrics.html`，变化时调用 `theme.applyDevPack()`。
 - 清单校验失败时保留上一次有效预览，并在面板中显示错误。
 - `stopThemeDev()` 清除 `welkin-theme-dev` 并恢复到进入预览前的主题。
 - `resumeThemeDev()` 只在开发构建的启动阶段、且开发者模式开启时调用；它从 `welkin-theme-dev` 读取目录与 key 后恢复监听。
@@ -796,6 +963,15 @@ function resumeThemeDev(): Promise<void>;
 4. 更新 `index.html` 首屏脚本中的强调色规则（如需要）。
 
 > 如果只是某个主题包需要额外颜色，不需要修改应用源码；在清单的 `accents` 中声明即可。
+
+### 9.8 单文件歌词页桥接
+
+- `src/lib/lyricsHtml.ts`：`buildLyricsDocument(html, theme)` 在页面 `<head>` 中注入桥接脚本与初始主题；同时定义消息类型与 `LYRICS_MESSAGE_SOURCE`。
+- `src/views/HtmlLyricsView.vue`：负责 iframe、`postMessage` 双向桥接、100 ms 进度同步与播放指令。
+- `src/App.vue`：未开启 AMLL 且当前主题包含 `lyricsHtml` 时，用 `HtmlLyricsView` 代替 `PlayerView`。
+- `src-tauri/tauri.conf.json`：CSP 允许内联脚本与 `srcdoc` iframe；iframe 本身没有同源权限。
+
+如果需要扩展桥接字段，请同时更新 `LyricsBridge*` 类型、`lyricsHtml.ts` 的注入脚本、`HtmlLyricsView.vue` 的发送逻辑和本节文档。
 
 ---
 
@@ -833,6 +1009,19 @@ function resumeThemeDev(): Promise<void>;
 - 使用 `html[data-theme="your-id"]` 限定选择器。
 - 避免全局 `*`、`body`、`:root` 等无作用域选择器。
 
+### 自定义歌词页没有显示
+
+- 确认当前主题包包含 `lyrics.html` 或内联 `lyricsHtml`，且安装确认框显示了「包含自定义歌词页」。
+- 该页面只替换经典全屏播放页；**设置 → 歌词 → 使用 AMLL 歌词** 开启时仍使用 AMLL。
+- 打开全屏播放页后如果空白，检查页面脚本是否报错；按 `Esc` 或切换主题即可退出。
+- 开发热重载下保存 `lyrics.html` 后会自动重新加载；若没有变化，确认文件就在选中包目录内。
+
+### 自定义歌词页无法加载图片或请求接口
+
+- 父应用 CSP 限制了任意公网请求；页面不能像普通浏览器页面一样访问外部 API。
+- ZIP 中除 `theme.json` / `theme.css` / `lyrics.html` 外的文件不会被解压；图片请使用 `data:` URL。
+- 封面 URL 由 `window.welkin.track.cover` 提供，可直接用于 `<img>`。
+
 ### 重启后主题丢失
 
 - `localStorage` 可能因隐私模式、存储配额或手动清理而不可用。
@@ -855,14 +1044,14 @@ function resumeThemeDev(): Promise<void>;
 
 ## 11. 安全声明
 
-主题包是第三方内容。Welkin 会校验清单结构，但 **无法审核 CSS 的实际行为**。请只安装来自可信来源的主题包，并在安装前阅读作者信息与警告。
+主题包是第三方内容。Welkin 会校验清单结构，但 **无法审核 CSS 与 `lyrics.html` 的实际行为**。请只安装来自可信来源的主题包，并在安装前阅读作者信息与警告。
 
 主题包不能：
 
-- 执行 JavaScript
 - 覆盖用户的内置强调色选择（只能提供自己的主题色变体）
 - 写入跨设备同步的 profile
 - 在未确认的情况下被安装
+- 从自定义歌词页读取应用 DOM、`localStorage` 或 Tauri IPC（iframe 无同源权限）
 
 主题包可以：
 
@@ -870,6 +1059,7 @@ function resumeThemeDev(): Promise<void>;
 - 声明自己的主题色变体与类别
 - 注入自定义 CSS
 - 通过 CSS 加载外部资源（这是主要风险来源）
+- 在 `lyrics.html` 中执行脚本，并通过桥接发送播放指令、读取当前歌曲与歌词
 
 ---
 
@@ -883,6 +1073,7 @@ function resumeThemeDev(): Promise<void>;
 - 主题包声明主题色变体、默认变体与类别
 - 作者信息与安全警告
 - 主题包 CSS 注入与清理
+- 单文件 HTML 歌词页（沙箱 iframe + `postMessage` 桥接）
 - 本地持久化与损坏数据容错
 - 开发模式主题包热重载（开发者开关 + 任意本地目录，开发服务器只读扫描）
 

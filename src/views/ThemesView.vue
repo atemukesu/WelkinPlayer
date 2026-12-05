@@ -337,7 +337,10 @@ onMounted(() => {
             <span class="h-7 flex-1 border" :style="{ backgroundColor: packAccentSwatch(pack), borderColor: tokensFor(pack).line || 'var(--line)' }"></span>
           </div>
 
-          <p v-if="pack.css" class="mt-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-warning"><ShieldAlert :size="12" />{{ t("themes.containsCss") }}</p>
+          <p v-if="pack.css || pack.lyricsHtml" class="mt-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-warning">
+            <ShieldAlert :size="12" />
+            {{ pack.css && pack.lyricsHtml ? t("themes.containsCssAndLyrics") : pack.css ? t("themes.containsCss") : t("themes.containsLyrics") }}
+          </p>
           <p v-else class="mt-3 text-[11px] uppercase tracking-[0.12em] text-dim">{{ t("themes.noCss") }}</p>
 
           <div class="mt-auto flex items-center justify-between gap-2 pt-4">
@@ -381,8 +384,11 @@ onMounted(() => {
               <p v-if="pending.description" class="mt-4 text-sm leading-relaxed text-muted">{{ pending.description }}</p>
 
               <div class="mt-4 border-l-2 border-warning bg-warning/10 px-4 py-3">
-                <p class="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.14em] text-warning"><ShieldAlert :size="14" />{{ pending.css ? t("themes.containsCss") : t("themes.noCss") }}</p>
+                <p v-if="pending.css" class="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.14em] text-warning"><ShieldAlert :size="14" />{{ pending.lyricsHtml ? t("themes.containsCssAndLyrics") : t("themes.containsCss") }}</p>
+                <p v-else-if="pending.lyricsHtml" class="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.14em] text-warning"><ShieldAlert :size="14" />{{ t("themes.containsLyrics") }}</p>
+                <p v-else class="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.14em] text-dim">{{ t("themes.noCss") }}</p>
                 <p class="mt-2 text-xs leading-relaxed text-muted">{{ t("themes.securityWarning") }}</p>
+                <p v-if="pending.lyricsHtml" class="mt-2 text-xs leading-relaxed text-muted">{{ t("themes.lyricsSecurityWarning") }}</p>
                 <p v-if="pendingIsReplacement" class="mt-2 text-xs leading-relaxed text-warning">{{ t("themes.replaceWarning") }}</p>
               </div>
             </div>

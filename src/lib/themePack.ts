@@ -12,7 +12,7 @@
  * rejected with a readable error.
  */
 
-import { parseThemeManifestJson } from "./theme";
+import { normalizeLyricsHtml, parseThemeManifestJson } from "./theme";
 import type { ThemeManifest } from "./theme";
 
 /** Refuse packs above this size before reading them into memory. */
@@ -113,6 +113,16 @@ async function readZipPack(bytes: Uint8Array): Promise<ThemeManifest> {
   if (cssEntry) {
     const css = new TextDecoder().decode(await extractEntry(bytes, view, cssEntry));
     if (css.trim()) manifest.css = [manifest.css, css].filter(Boolean).join("\n\n");
+  }
+
+  // A sibling lyrics.html becomes the pack's custom full-screen lyrics page.
+  // It is embedded in the manifest so installed packs remain a single value in
+  // localStorage and the same validation path covers every source.
+  const lyricsEntry = findEntry(entries, "lyrics.html");
+  if (lyricsEntry) {
+    const lyrics = new TextDecoder().decode(await extractEntry(bytes, view, lyricsEntry));
+    const normalized = normalizeLyricsHtml(lyrics);
+    if (normalized) manifest.lyricsHtml = normalized;
   }
 
   return manifest;

@@ -47,6 +47,7 @@ async function readThemeDevPack(root: string, relative: string) {
   }
   const manifestPath = path.join(dir, "theme.json");
   const cssPath = path.join(dir, "theme.css");
+  const lyricsPath = path.join(dir, "lyrics.html");
   const json = await fs.readFile(manifestPath, "utf8");
   let css = "";
   try {
@@ -54,8 +55,18 @@ async function readThemeDevPack(root: string, relative: string) {
   } catch {
     // theme.css is optional.
   }
-  const mtime = Math.max(await fileMtime(manifestPath), await fileMtime(cssPath));
-  return { json, css, mtime };
+  let lyrics = "";
+  try {
+    lyrics = await fs.readFile(lyricsPath, "utf8");
+  } catch {
+    // lyrics.html is optional.
+  }
+  const mtime = Math.max(
+    await fileMtime(manifestPath),
+    await fileMtime(cssPath),
+    await fileMtime(lyricsPath),
+  );
+  return { json, css, lyrics, mtime };
 }
 
 interface ThemeDevPackSummary {
@@ -104,6 +115,7 @@ async function listThemeDevPacks(root: string): Promise<ThemeDevPackSummary[]> {
     const mtime = Math.max(
       await fileMtime(manifestPath),
       await fileMtime(path.join(dir, "theme.css")),
+      await fileMtime(path.join(dir, "lyrics.html")),
     );
     packs.push({
       key: relative || ".",

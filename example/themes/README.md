@@ -1,7 +1,7 @@
 # 示例主题包
 
 本目录存放可直接安装的 Welkin 主题包示例，同时也是制作新主题的起点。
-每个子目录都有 `theme.json`（清单与颜色令牌）和可选的 `theme.css`（自定义样式），
+每个子目录都有 `theme.json`（清单与颜色令牌）、可选的 `theme.css`（自定义样式）和可选的 `lyrics.html`（单文件全屏歌词页），
 运行 `package.py` 会把它们打包为同名 `.zip`。
 
 ```
@@ -14,7 +14,8 @@ example/themes/
 ├─ blackbox.zip            # 粗野主义控制面板风格
 └─ <theme>/
    ├─ theme.json           # 主题清单（颜色令牌）
-   └─ theme.css            # 自定义样式
+   ├─ theme.css            # 自定义样式
+   └─ lyrics.html          # 可选：自定义全屏歌词页
 ```
 
 详细规范见 [主题系统与主题包开发指南](../../docs/theming.md)。
@@ -63,6 +64,7 @@ example/themes/
 - 主题色：Signal Lime、Ice、Ember
 - 轻微渐变背景、细线卡片、较小圆角
 - 侧栏与移动端导航使用低饱和磨砂
+- 附带 `lyrics.html`：沿用经典播放页布局的沙箱歌词页示例
 
 ### Clay
 
@@ -89,8 +91,8 @@ example/themes/
 3. 选择本目录下的任意 `.zip`。
 4. 阅读作者信息与安全提示，然后确认安装。
 
-也可以先进入某个主题目录，把 `theme.json` 与 `theme.css` 一起压缩为 zip 后安装。
-应用不接受未打包的 `theme.css`，因为单个 `.json` 清单只能通过内联 `css` 字段携带样式。
+也可以进入某个主题目录，把 `theme.json`、`theme.css` 与可选的 `lyrics.html` 一起压缩为 zip 后安装。
+应用不接受未打包的 `theme.css` / `lyrics.html`，因为单个 `.json` 清单只能通过内联 `css` 与 `lyricsHtml` 字段携带内容。
 
 ### 主题色变体
 
@@ -105,14 +107,14 @@ example/themes/
 1. 打开 **设置 → 常规 → 开发者**，启用 **开发者模式**。
 2. 进入 **设置 → 外观 → 管理主题**，找到 **开发热重载** 面板。
 3. 选择主题目录：默认是仓库的 `example/themes`，也可以点击 **选择目录** 或手动输入任意本地路径。
-4. 点击 **加载目录**，选择主题后点击 **开始热重载**，然后直接编辑对应的 `theme.json` 或 `theme.css`。
+4. 点击 **加载目录**，选择主题后点击 **开始热重载**，然后直接编辑对应的 `theme.json`、`theme.css` 或 `lyrics.html`。
 5. 保存后应用会自动重新校验并应用；中途写坏 JSON 时会保留上一次有效预览。
 
 主题目录不必放在 `example/themes` 下，它只是本仓库示例的默认位置。热重载只在开发模式可用；发布前仍需运行 `package.py` 打包并通过安装流程验证。
 
 ## 修改与重新打包
 
-直接编辑对应目录下的 `theme.json` 或 `theme.css`，然后在本目录运行：
+直接编辑对应目录下的 `theme.json`、`theme.css` 或 `lyrics.html`，然后在本目录运行：
 
 ```bash
 python3 package.py
@@ -126,7 +128,8 @@ python3 package.py
 2. 修改 `theme.json` 中的 `id`、`name`、`author`、`category` 与 `variants`。
 3. 可选：在 `accents` 中声明自己的主题色变体，并用 `defaultAccent` 指定默认项。
 4. 按需修改 `theme.css`，并始终用 `html[data-theme="你的-id"]` 限定选择器。
-5. 运行 `python3 package.py` 生成 `my-theme.zip`。
-6. 在应用内安装并分别检查浅色 / 暗色模式与每个主题色变体。
+5. 可选：添加 `lyrics.html` 替换全屏歌词页；可参考 `vector/lyrics.html`，并阅读文档中的桥接 API 与安全说明。
+6. 运行 `python3 package.py` 生成 `my-theme.zip`。
+7. 在应用内安装并分别检查浅色 / 暗色模式、每个主题色变体，以及有无 `lyrics.html` 时的播放页。
 
 令牌白名单、字段限制与安全说明见 [主题包规范](../../docs/theming.md#5-主题包规范)。

@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Welkin Lyrics</title>
+<style>
+  /*
+   * Optional single-file lyrics page for a Welkin theme pack.
+   *
+   * Copy this file into a pack as `lyrics.html`. The app runs it in a sandboxed
+   * iframe, injects this pack's theme tokens as CSS variables, and exposes
+   * `window.welkin` for playback data and commands. The layout intentionally
+   * follows the classic Welkin player: cover/transport on the left, lyrics on
+   * the right.
+   */
+  :root {
+    --bg: #0b0c0f;
+    --surface: #131519;
+    --fg: #f3f4f6;
+    --muted: #9aa1ab;
+    --dim: #616873;
+    --line: rgba(255, 255, 255, 0.14);
+    --line-strong: rgba(255, 255, 255, 0.32);
+    --accent: #f0a500;
+    --accent-fg: #101216;
+    --line-size: 38px;
+    --translation-size: 26px;
+    --line-spacing: 24px;
+    --line-weight: 600;
+    --line-weight-active: 800;
+    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+  }
+
+  button, input { font: inherit; }
+
+  .stage {
+    position: relative;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  .glow,
+  .stripe {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .glow {
+    inset: 0;
+    opacity: 0.2;
+    background:
+      radial-gradient(circle at 20% 20%, var(--track-color, transparent), transparent 55%),
+      radial-gradient(circle at 80% 80%, var(--track-color, transparent), transparent 55%);
+  }
+
+  .stripe {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+
+  .stripe-a {
+    right: -8rem;
+    top: 50%;
+    height: 150%;
+    width: 10rem;
+    transform: translateY(-50%) rotate(18deg);
+  }
+
+  .stripe-b {
+    left: -6rem;
+    bottom: 0;
+    height: 60%;
+    width: 6rem;
+    transform: rotate(-18deg);
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
+  }
+
+  .chrome {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 2rem);
+    right: 2rem;
+    z-index: 30;
+    display: flex;
+    gap: 1rem;
+    opacity: 0;
+    transform: translateY(-0.5rem);
+    transition: opacity 300ms ease, transform 300ms ease;
+  }
+
+  .stage[data-controls="true"] .chrome,
+  .chrome:focus-within {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .chrome button {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--bg) 60%, transparent);
+    color: var(--muted);
+    backdrop-filter: blur(8px);
+    cursor: pointer;
+    transition: border-color 180ms ease, color 180ms ease;
+  }
+
+  .chrome button:hover { border-color: var(--fg); color: var(--fg); }
+
+  .main {
+    position: relative;
+    z-index: 10;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 0.34fr) minmax(0, 0.66fr);
+    gap: 4rem;
+    padding: 2rem 4rem;
+  }
+
+  .deck {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1rem;
+  }
+
+  .art {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    aspect-ratio: 1;
+    margin: 0 auto;
+    overflow: hidden;
+    background: var(--track-color, var(--surface));
+    border-radius: 1rem;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
+  }
+
+  .art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .art .initial {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    font-size: 6rem;
+    font-weight: 900;
+    color: color-mix(in srgb, var(--fg) 90%, transparent);
+  }
+
+  .meta { width: 100%; max-width: 420px; margin: 0 auto; }
+
+  .meta h1 {
+    margin: 0.75rem 0 0;
+    font-size: clamp(1.5rem, 2.4vw, 2rem);
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .artist {
+    margin-top: 0.5rem;
+    color: var(--dim);
+    font-size: 1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .transport { width: 100%; max-width: 420px; margin: 1rem auto 0; }
+
+  .seek {
+    --fill: 0%;
+    --buffered: 0%;
+    width: 100%;
+    height: 5px;
+    margin: 0.5rem 0 0;
+    appearance: none;
+    background:
+      linear-gradient(to right, var(--accent) var(--fill), transparent var(--fill)) no-repeat,
+      linear-gradient(to right, var(--line-strong) var(--buffered), transparent var(--buffered)) no-repeat,
+      var(--line);
+    cursor: pointer;
+  }
+
+  .seek::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    background: var(--accent);
+    border: 0;
+    cursor: pointer;
+  }
+
+  .seek:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+  .times {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 0.4rem;
+    color: var(--muted);
+    font: 500 0.8rem/1 ui-monospace, "SFMono-Regular", Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .buttons {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+  }
+
+  .buttons button {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    cursor: pointer;
+    transition: color 150ms ease, transform 150ms ease;
+  }
+
+  .buttons button:hover { color: var(--accent); }
+  .buttons button:active { transform: scale(0.95); }
+  .buttons button.mode { color: var(--muted); width: 2.25rem; height: 2.25rem; }
+  .buttons button.mode.on { color: var(--accent); }
+
+  .buttons .play {
+    width: 2.75rem;
+    height: 2.75rem;
+    background: var(--accent);
+    color: var(--accent-fg);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  }
+
+  .buttons .play:hover { color: var(--accent-fg); transform: scale(1.03); }
+
+  .middle { display: flex; align-items: center; gap: 0.5rem; }
+
+  .lyrics-wrap {
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .lyrics {
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    padding: 45vh 0 45vh 2.5rem;
+    border-left: 1px solid var(--line);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  }
+
+  .lyrics::-webkit-scrollbar { display: none; }
+
+  .line {
+    margin-bottom: var(--line-spacing);
+    opacity: 0.72;
+    transition: opacity 800ms cubic-bezier(0.22, 1, 0.36, 1);
+    contain: layout paint style;
+  }
+
+  .line.active { opacity: 1; }
+  .line.bg { opacity: 0.6; margin-bottom: calc(var(--line-spacing) * 0.5); }
+  .line.bg.active { opacity: 0.85; }
+  .line.duet { text-align: right; }
+
+  .primary {
+    margin: 0;
+    font-size: var(--line-size);
+    font-weight: var(--line-weight);
+    line-height: 1.4;
+  }
+
+  .line.active .primary { font-weight: var(--line-weight-active); color: var(--fg); }
+
+  .line.bg .primary {
+    font-size: calc(var(--line-size) * 0.68);
+    font-weight: calc(var(--line-weight) - 100);
+  }
+
+  .word {
+    display: inline;
+    color: var(--muted);
+    -webkit-text-fill-color: currentColor;
+  }
+
+  .line.bg .word { color: var(--dim); }
+
+  .line.active .word {
+    --word-sung: var(--accent);
+    --word-rest: var(--fg);
+    background: linear-gradient(90deg, var(--word-sung) var(--word-progress, 0%), var(--word-rest) var(--word-progress, 0%));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .line.bg.active .word {
+    --word-rest: var(--muted);
+  }
+
+  ruby { ruby-position: over; ruby-align: center; }
+
+  .ruby-text {
+    font-size: 0.5em;
+    font-weight: calc(var(--line-weight) - 200);
+    color: var(--muted);
+    -webkit-text-fill-color: currentColor;
+  }
+
+  .line.active .ruby-text {
+    background: linear-gradient(90deg, var(--accent) var(--word-progress, 0%), var(--fg) var(--word-progress, 0%));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .translation,
+  .roman {
+    margin: 0.35rem 0 0;
+    color: var(--dim);
+    font-size: var(--translation-size);
+    line-height: 1.5;
+  }
+
+  .roman { margin-top: 0.2rem; font-size: calc(var(--translation-size) * 0.9); opacity: 0.85; }
+  .line.bg .translation { font-size: calc(var(--translation-size) * 0.85); }
+
+  .status {
+    margin: 0;
+    padding: 1rem 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  @media (max-width: 860px) {
+    .main {
+      grid-template-columns: 1fr;
+      grid-template-rows: minmax(0, 1fr) auto;
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+    }
+
+    .deck { display: none; }
+    .lyrics { border-left: 0; padding: 4rem 0.25rem 6rem; mask-image: linear-gradient(to bottom, transparent 0%, #000 5%, #000 95%, transparent 100%); }
+    .chrome { top: calc(env(safe-area-inset-top) + 1rem); right: 1rem; opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage" data-controls="true">
+  <div class="glow"></div>
+  <div class="stripe stripe-a"></div>
+  <div class="stripe stripe-b"></div>
+
+  <div class="chrome">
+    <button type="button" id="close" title="退出播放页" aria-label="退出播放页">✕</button>
+  </div>
+
+  <main class="main">
+    <section class="deck">
+      <div class="art" id="art">
+        <span class="initial" id="initial">♪</span>
+        <img id="cover" alt="" decoding="async" hidden>
+      </div>
+      <div class="meta">
+        <h1 id="title">未在播放</h1>
+        <p class="artist" id="artist"></p>
+      </div>
+      <div class="transport">
+        <input class="seek" id="seek" type="range" min="0" max="100" value="0" step="0.01" aria-label="播放进度">
+        <div class="times">
+          <span id="elapsed">0:00</span>
+          <span id="total">0:00</span>
+        </div>
+        <div class="buttons">
+          <button type="button" class="mode" id="shuffle" title="随机播放" aria-label="随机播放">⤨</button>
+          <div class="middle">
+            <button type="button" id="previous" title="上一首" aria-label="上一首">⏮</button>
+            <button type="button" class="play" id="play" title="播放" aria-label="播放">▶</button>
+            <button type="button" id="next" title="下一首" aria-label="下一首">⏭</button>
+          </div>
+          <button type="button" class="mode" id="repeat" title="循环" aria-label="循环">↻</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="lyrics-wrap">
+      <div class="lyrics" id="lyrics">
+        <p class="status" id="status">暂无歌词</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var cover = document.getElementById("cover");
+  var initial = document.getElementById("initial");
+  var title = document.getElementById("title");
+  var artist = document.getElementById("artist");
+  var seek = document.getElementById("seek");
+  var elapsed = document.getElementById("elapsed");
+  var total = document.getElementById("total");
+  var play = document.getElementById("play");
+  var previous = document.getElementById("previous");
+  var next = document.getElementById("next");
+  var shuffle = document.getElementById("shuffle");
+  var repeat = document.getElementById("repeat");
+  var close = document.getElementById("close");
+  var lyricsEl = document.getElementById("lyrics");
+  var status = document.getElementById("status");
+
+  var current = { track: null, lyrics: null, progress: null, settings: null };
+  var anchorAt = performance.now();
+  var anchorPosition = 0;
+  var lastActive = -1;
+  var rows = [];
+  var wordCache = [];
+  var seekDragging = false;
+  var seekPreview = null;
+  var pendingSeek = false;
+  var controlsTimer = 0;
+  var raf = 0;
+
+  function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+
+  function formatClock(seconds) {
+    var value = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+    return Math.floor(value / 60) + ":" + String(value % 60).padStart(2, "0");
+  }
+
+  function setControls(visible) {
+    stage.dataset.controls = visible ? "true" : "false";
+  }
+
+  function bumpControls() {
+    setControls(true);
+    clearTimeout(controlsTimer);
+    controlsTimer = setTimeout(function () {
+      if (!lyricsEl.matches(":hover") && !seekDragging) setControls(false);
+    }, 1600);
+  }
+
+  function positionMs() {
+    if (!current.progress) return 0;
+    var base = seekPreview !== null ? seekPreview : current.progress.position;
+    if (!current.progress.isPlaying || seekPreview !== null) return base * 1000;
+    return Math.min(current.progress.duration || Infinity, base + (performance.now() - anchorAt) / 1000) * 1000;
+  }
+
+  function renderTrack() {
+    var track = current.track;
+    if (!track) return;
+    title.textContent = track.title || "未在播放";
+    artist.textContent = [track.artist, track.album].filter(Boolean).join(" · ");
+    if (track.cover) {
+      cover.src = track.cover;
+      cover.hidden = false;
+      initial.hidden = true;
+    } else {
+      cover.removeAttribute("src");
+      cover.hidden = true;
+      initial.hidden = false;
+      initial.textContent = (track.title || "♪").slice(0, 1);
+    }
+    document.documentElement.style.setProperty("--track-color", track.color || "transparent");
+    bumpControls();
+  }
+
+  function clearLyrics() {
+    for (var i = 0; i < rows.length; i += 1) rows[i].remove();
+    rows = [];
+    wordCache = [];
+    lastActive = -1;
+  }
+
+  function buildWords(line) {
+    var fragment = document.createDocumentFragment();
+    var settings = current.settings || {};
+    for (var i = 0; i < line.words.length; i += 1) {
+      var word = line.words[i];
+      var span = document.createElement("span");
+      span.className = "word";
+      span.textContent = word.word;
+      span.dataset.start = String(word.startTime);
+      span.dataset.end = String(word.endTime);
+      span.dataset.index = String(i);
+      span.dataset.lineStart = String(line.startTime);
+      span.dataset.lineEnd = String(line.endTime);
+      if (settings.ruby && word.ruby && word.ruby.length) {
+        var ruby = document.createElement("ruby");
+        var rt = document.createElement("rt");
+        rt.className = "ruby-text";
+        rt.textContent = word.ruby.map(function (item) { return item.word; }).join("");
+        ruby.appendChild(span.cloneNode(true));
+        ruby.appendChild(rt);
+        fragment.appendChild(ruby);
+        span = ruby.firstChild;
+      } else {
+        fragment.appendChild(span);
+      }
+      wordCache.push({
+        line: rows.length,
+        element: span,
+        rt: span.parentNode && span.parentNode.tagName === "RUBY" ? span.parentNode.querySelector("rt") : null,
+      });
+    }
+    return fragment;
+  }
+
+  function renderLyrics() {
+    clearLyrics();
+    var payload = current.lyrics;
+    var lines = payload && payload.lines ? payload.lines : [];
+    var settings = current.settings || { translate: true, ruby: true };
+    if (payload && payload.suppressed) {
+      status.textContent = "这首歌的歌词已禁用";
+      status.hidden = false;
+      lyricsEl.appendChild(status);
+      return;
+    }
+    if (!lines.length) {
+      status.textContent = payload && payload.status === "loading" ? "歌词加载中…" : "暂无歌词";
+      status.hidden = false;
+      lyricsEl.appendChild(status);
+      return;
+    }
+    status.hidden = true;
+    var fragment = document.createDocumentFragment();
+    for (var i = 0; i < lines.length; i += 1) {
+      var line = lines[i];
+      var row = document.createElement("div");
+      row.className = "line" + (line.isBG ? " bg" : "") + (line.isDuet ? " duet" : "");
+      row.dataset.index = String(i);
+      var primary = document.createElement("p");
+      primary.className = "primary";
+      primary.appendChild(buildWords(line));
+      row.appendChild(primary);
+      if (settings.translate && line.translatedLyric) {
+        var translation = document.createElement("p");
+        translation.className = "translation";
+        translation.textContent = line.translatedLyric;
+        row.appendChild(translation);
+      }
+      if (line.romanLyric) {
+        var roman = document.createElement("p");
+        roman.className = "roman";
+        roman.textContent = line.romanLyric;
+        row.appendChild(roman);
+      }
+      rows.push(row);
+      fragment.appendChild(row);
+    }
+    lyricsEl.appendChild(fragment);
+    applySettings();
+    followActive(true);
+  }
+
+  function applySettings() {
+    var settings = current.settings;
+    if (!settings) return;
+    var root = document.documentElement.style;
+    root.setProperty("--line-size", settings.lineSize + "px");
+    root.setProperty("--translation-size", settings.translationSize + "px");
+    root.setProperty("--line-spacing", settings.lineSpacing + "px");
+    root.setProperty("--line-weight", String(settings.fontWeight));
+    root.setProperty("--line-weight-active", String(Math.min(900, settings.fontWeight + 200)));
+    document.body.style.fontFamily = settings.fontFamilies && settings.fontFamilies.length
+      ? settings.fontFamilies.map(function (name) { return JSON.stringify(name); }).join(", ")
+      : "";
+  }
+
+  function renderPlayback() {
+    var progress = current.progress;
+    if (!progress) return;
+    var duration = progress.duration || 0;
+    var position = positionMs() / 1000;
+    var percent = duration > 0 ? clamp(position / duration * 100, 0, 100) : 0;
+    if (!seekDragging) {
+      seek.value = String(percent);
+      seek.style.setProperty("--fill", percent + "%");
+    }
+    seek.style.setProperty("--buffered", clamp(progress.bufferedProgress || 0, 0, 100) + "%");
+    elapsed.textContent = formatClock(position);
+    total.textContent = formatClock(duration);
+    play.textContent = progress.isPlaying ? "❚❚" : "▶";
+    play.title = progress.isPlaying ? "暂停" : "播放";
+    play.setAttribute("aria-label", play.title);
+    shuffle.classList.toggle("on", !!progress.shuffle || !!progress.orderLocked);
+    repeat.classList.toggle("on", progress.repeat !== "off");
+    repeat.title = progress.repeat === "one" ? "单曲循环" : progress.repeat === "all" ? "列表循环" : "循环关闭";
+    updateActive();
+  }
+
+  function isActive(index) {
+    var progress = current.progress;
+    if (!progress) return false;
+    if (progress.activeIndex === index) return true;
+    return Array.isArray(progress.activeIndices) && progress.activeIndices.indexOf(index) >= 0;
+  }
+
+  function updateActive() {
+    var progress = current.progress;
+    var active = progress ? progress.activeIndex : -1;
+    for (var i = 0; i < rows.length; i += 1) {
+      var on = isActive(i);
+      rows[i].classList.toggle("active", on);
+    }
+    if (active !== lastActive) {
+      lastActive = active;
+      followActive(false);
+    }
+    updateWords(positionMs());
+  }
+
+  function lineProgress(line, position) {
+    var start = Number(line.startTime);
+    var end = Number(line.endTime);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return position >= start ? 1 : 0;
+    return clamp((position - start) / (end - start), 0, 1);
+  }
+
+  function updateWords(position) {
+    for (var i = 0; i < wordCache.length; i += 1) {
+      var entry = wordCache[i];
+      var row = rows[entry.line];
+      if (!row || !row.classList.contains("active")) continue;
+      var word = entry.element;
+      var start = Number(word.dataset.start);
+      var end = Number(word.dataset.end);
+      var progress;
+      var hasWordTiming = Number.isFinite(start) && Number.isFinite(end) && end > start;
+      if (hasWordTiming) {
+        progress = clamp((position - start) / (end - start), 0, 1);
+      } else {
+        progress = lineProgress({
+          startTime: Number(word.dataset.lineStart),
+          endTime: Number(word.dataset.lineEnd),
+        }, position);
+      }
+      var value = (progress * 100).toFixed(2) + "%";
+      word.style.setProperty("--word-progress", value);
+      if (entry.rt) entry.rt.style.setProperty("--word-progress", value);
+    }
+  }
+
+  function followActive(force) {
+    var progress = current.progress;
+    var index = progress ? progress.activeIndex : -1;
+    if (index < 0 || !rows[index]) return;
+    var container = lyricsEl;
+    var row = rows[index];
+    var target = row.offsetTop - container.clientHeight * 0.35;
+    if (force || !container.dataset.follow) {
+      container.dataset.follow = "1";
+      container.scrollTop = target;
+      return;
+    }
+    if (Math.abs(container.scrollTop - target) > container.clientHeight * 1.5) {
+      container.scrollTop = target;
+    } else {
+      container.scrollTo({ top: target, behavior: "smooth" });
+    }
+  }
+
+  seek.addEventListener("pointerdown", function () {
+    seekDragging = true;
+    pendingSeek = true;
+    seekPreview = clamp(Number(seek.value) / 100 * (current.progress ? current.progress.duration : 0), 0, Infinity);
+    bumpControls();
+  });
+  seek.addEventListener("input", function () {
+    pendingSeek = true;
+    seekPreview = clamp(Number(seek.value) / 100 * (current.progress ? current.progress.duration : 0), 0, Infinity);
+    seek.style.setProperty("--fill", seek.value + "%");
+    elapsed.textContent = formatClock(seekPreview);
+  });
+  function commitSeek() {
+    if (!pendingSeek) return;
+    pendingSeek = false;
+    var value = Number(seek.value);
+    seekDragging = false;
+    seekPreview = null;
+    window.welkin.command("seek-progress", value);
+  }
+  seek.addEventListener("change", commitSeek);
+  seek.addEventListener("pointerup", commitSeek);
+  seek.addEventListener("lostpointercapture", commitSeek);
+
+  play.addEventListener("click", function () { window.welkin.command("toggle"); });
+  previous.addEventListener("click", function () { window.welkin.command("previous"); });
+  next.addEventListener("click", function () { window.welkin.command("next"); });
+  shuffle.addEventListener("click", function () { window.welkin.command("shuffle"); });
+  repeat.addEventListener("click", function () { window.welkin.command("repeat"); });
+  close.addEventListener("click", function () { window.welkin.close(); });
+
+  lyricsEl.addEventListener("wheel", function () {
+    delete lyricsEl.dataset.follow;
+    bumpControls();
+  }, { passive: true });
+
+  document.addEventListener("pointermove", bumpControls);
+  document.addEventListener("pointerdown", bumpControls);
+
+  function loop() {
+    raf = requestAnimationFrame(loop);
+    if (!current.progress) return;
+    var position = positionMs();
+    if (!seekDragging) {
+      var duration = current.progress.duration || 0;
+      var percent = duration > 0 ? clamp(position / 1000 / duration * 100, 0, 100) : 0;
+      seek.style.setProperty("--fill", percent + "%");
+      elapsed.textContent = formatClock(position / 1000);
+    }
+    updateWords(position);
+  }
+
+  window.welkin.onState(function (state, message) {
+    if (message.type === "track" || message.type === "init" || message.type === "state") {
+      current.track = state.track;
+      renderTrack();
+    }
+    if (message.type === "lyrics" || message.type === "init" || message.type === "state") {
+      current.lyrics = state.lyrics;
+      renderLyrics();
+    }
+    if (message.type === "progress" || message.type === "init" || message.type === "state") {
+      current.progress = state.progress;
+      if (state.progress) {
+        anchorAt = performance.now();
+        anchorPosition = state.progress.position;
+      }
+      renderPlayback();
+    }
+    if (message.type === "settings" || message.type === "init" || message.type === "state") {
+      var previousSettings = current.settings;
+      current.settings = state.settings;
+      applySettings();
+      if (previousSettings && (
+        previousSettings.translate !== (state.settings && state.settings.translate) ||
+        previousSettings.ruby !== (state.settings && state.settings.ruby)
+      )) renderLyrics();
+    }
+  });
+
+  bumpControls();
+  loop();
+})();
+</script>
+</body>
+</html>
