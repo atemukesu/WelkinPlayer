@@ -10,6 +10,8 @@ import { useLyricsStore } from "../stores/lyrics";
 import { useThemeStore } from "../stores/theme";
 import { THEME_TOKEN_NAMES } from "../lib/theme";
 import { currentTime, seekPercent, seekTo } from "../lib/audio";
+import { invoke } from "../api";
+import { isTauri } from "../lib/desktopLyric";
 import {
   LYRICS_MESSAGE_SOURCE,
   buildLyricsDocument,
@@ -23,6 +25,7 @@ import type {
   LyricsBridgeTrack,
 } from "../lib/lyricsHtml";
 import type { View } from "../lib/app";
+import type { Track } from "../stores/player";
 
 const props = defineProps<{ returnView: View; html: string }>();
 const emit = defineEmits<{ navigate: [view: View] }>();
@@ -39,6 +42,90 @@ const TOKEN_NAMES = [...THEME_TOKEN_NAMES, "accent", "accent-fg"] as const;
 let ticker = 0;
 /** Last theme snapshot, kept non-reactive so theme changes do not reload the iframe. */
 let themeSnapshot = readTheme();
+
+/**
+ * Covers resolved to `data:` URLs, keyed by track identity.
+ *
+ * A sandboxed iframe has an opaque origin, so Tauri's `asset:` protocol and
+ * parent-relative dev URLs are not reliable image sources inside it. The parent
+ * reads the cached cover (or fetches the URL) and hands the page a data URL,
+ * which the CSP already allows and which does not depend on origin.
+ */
+const coverCache = new Map<string, string>();
+const coverResolving = new Set<string>();
+
+function trackIdentity(track: Track): string {
+  return [
+    track.sourceId ?? "",
+    track.path ?? "",
+    track.coverHash ?? "",
+    track.cover ? "1" : "0",
+  ].join("\u0000");
+}
+
+function rememberCover(key: string, cover: string) {
+  coverCache.set(key, cover);
+  // Only the handful of most recent tracks can reasonably be revisited.
+  while (coverCache.size > 16) {
+    const oldest = coverCache.keys().next().value;
+    if (oldest === undefined) break;
+    coverCache.delete(oldest);
+  }
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** Read the cached cover bytes, falling back to fetching the exposed URL. */
+async function readCover(track: Track): Promise<string> {
+  const url = track.cover ?? "";
+  if (!url) return "";
+  if (url.startsWith("data:")) return url;
+
+  if (isTauri()) {
+    try {
+      if (track.coverHash) {
+        const cached = await invoke<string | null>("get_cover", { hash: track.coverHash });
+        if (cached) return cached;
+      }
+      if (track.path) {
+        const cached = await invoke<string | null>("get_cached_cover", {
+          sourceId: track.sourceId ?? "",
+          path: track.path,
+        });
+        if (cached) return cached;
+      }
+    } catch {
+      // Missing cache or browser preview; try the URL itself below.
+    }
+  }
+
+  try {
+    const response = await fetch(url);
+    if (response.ok) return await blobToDataUrl(await response.blob());
+  } catch {
+    // Cross-origin/custom-protocol fetch may be unavailable; keep the URL.
+  }
+  return url;
+}
+
+function resolveCover(track: Track) {
+  const key = trackIdentity(track);
+  if (coverCache.has(key) || coverResolving.has(key)) return;
+  coverResolving.add(key);
+  void readCover(track)
+    .then((cover) => rememberCover(key, cover))
+    .finally(() => {
+      coverResolving.delete(key);
+      if (player.currentTrack && trackIdentity(player.currentTrack) === key) sendTrack();
+    });
+}
 
 function frameWindow(): Window | null {
   return frame.value?.contentWindow ?? null;
@@ -66,12 +153,13 @@ function readTheme(): LyricsBridgeTheme {
 function trackPayload(): LyricsBridgeTrack | null {
   const track = player.currentTrack;
   if (!track) return null;
+  const key = trackIdentity(track);
   return {
     id: track.id,
     title: track.title,
     artist: track.artist,
     album: track.album,
-    cover: track.cover ?? "",
+    cover: coverCache.get(key) ?? track.cover ?? "",
     color: track.color ?? "",
     path: track.path ?? "",
     sourceId: track.sourceId ?? "",
@@ -141,6 +229,8 @@ function progressPayload(position: number): LyricsBridgeProgress {
 }
 
 function sendTrack() {
+  const track = player.currentTrack;
+  if (track) resolveCover(track);
   post({ type: "track", track: trackPayload() });
 }
 

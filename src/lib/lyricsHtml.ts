@@ -32,6 +32,7 @@ export interface LyricsBridgeTrack {
   title: string;
   artist: string;
   album: string;
+  /** Cover image URL, normally already resolved to a `data:` URL by the parent. */
   cover: string;
   color: string;
   path: string;
