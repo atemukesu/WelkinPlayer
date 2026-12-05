@@ -162,8 +162,6 @@ const MAX_ID_LENGTH = 64;
 const MAX_NAME_LENGTH = 80;
 const MAX_CATEGORY_LENGTH = 40;
 const MAX_ACCENTS = 16;
-const MAX_CSS_LENGTH = 256 * 1024;
-const MAX_LYRICS_HTML_LENGTH = 512 * 1024;
 const THEME_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 
 /** Whether an arbitrary value is one of the supported accent ids. */
@@ -309,13 +307,11 @@ function parseAccents(raw: unknown): ThemeAccentDefinition[] | undefined {
 }
 
 /**
- * Validate a custom lyrics page from any source (inline manifest, sibling
- * `lyrics.html`, or the dev middleware) and return a trimmed payload.
+ * Normalize a custom lyrics page from any source (inline manifest, sibling
+ * `lyrics.html`, or the dev middleware). There is intentionally no size limit:
+ * packs may inline images, fonts and other assets into one document.
  */
 export function normalizeLyricsHtml(value: string): string {
-  if (value.length > MAX_LYRICS_HTML_LENGTH) {
-    throw new Error("theme lyrics page is too large");
-  }
   return value.trim() ? value : "";
 }
 
@@ -374,9 +370,6 @@ export function parseThemeManifest(raw: unknown): ThemeManifest {
   if (raw.css !== undefined) {
     if (typeof raw.css !== "string") {
       throw new Error("theme manifest css must be a string");
-    }
-    if (raw.css.length > MAX_CSS_LENGTH) {
-      throw new Error("theme manifest css is too large");
     }
     if (raw.css.trim()) css = raw.css;
   }

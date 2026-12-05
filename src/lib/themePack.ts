@@ -15,9 +15,7 @@
 import { normalizeLyricsHtml, parseThemeManifestJson } from "./theme";
 import type { ThemeManifest } from "./theme";
 
-/** Refuse packs above this size before reading them into memory. */
-const MAX_PACK_BYTES = 8 * 1024 * 1024;
-
+/** A file recorded in the zip central directory. */
 interface ZipEntry {
   name: string;
   method: number;
@@ -130,10 +128,6 @@ async function readZipPack(bytes: Uint8Array): Promise<ThemeManifest> {
 
 /** Read and validate a theme pack selected through an `<input type="file">`. */
 export async function readThemePackFile(file: File): Promise<ThemeManifest> {
-  if (file.size > MAX_PACK_BYTES) {
-    throw new Error("theme pack is too large");
-  }
-
   const name = file.name.toLowerCase();
   if (name.endsWith(".json")) {
     return parseThemeManifestJson(await file.text());

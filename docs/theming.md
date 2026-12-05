@@ -313,8 +313,8 @@ my-theme.zip
 | `variants.dark` | `object` | 否 | 暗色令牌集合，不能为空对象 |
 | `accents` | `array` | 否 | 主题包声明的主题色变体，最多 16 个 |
 | `defaultAccent` | `string` | 否 | 默认主题色变体 id，必须存在于 `accents` 中；省略时使用第一个 |
-| `css` | `string` | 否 | 自定义 CSS，最大 256 KiB |
-| `lyricsHtml` | `string` | 否 | 内联单文件 HTML 歌词页，最大 512 KiB；通常改用同目录的 `lyrics.html` |
+| `css` | `string` | 否 | 自定义 CSS；不限制大小 |
+| `lyricsHtml` | `string` | 否 | 内联单文件 HTML 歌词页；不限制大小，通常改用同目录的 `lyrics.html` |
 
 ### 5.3 主题色变体（`accents`）
 
@@ -391,9 +391,9 @@ my-theme.zip
 | `swatch` / `foreground` | 必填，非空，最长 64 |
 | 主题色变体 | 可覆盖语义令牌与 `accent` / `accent-fg`；每个变体不能为空 |
 | `defaultAccent` | 必须匹配已声明的主题色 id |
-| CSS | 清单内的 `css` 字段最大 256 KiB；`theme.css` 只受单文件 8 MiB 限制，两者拼接后不额外校验长度 |
-| 歌词页 | 清单内 `lyricsHtml` 最大 512 KiB；`lyrics.html` 只受单文件 8 MiB 限制，超出 512 KiB 会在解析时被拒绝 |
-| 单个文件大小 | 最大 8 MiB |
+| CSS | 不限制大小；清单内 `css` 与同目录 `theme.css` 会按顺序拼接后注入 |
+| 歌词页 | 不限制大小；允许把图片、字体等资源内联进单个 HTML |
+| 单个文件大小 | 不限制；超大文件会占用更多内存、加载更慢，并可能超出 `localStorage` 配额 |
 | ZIP 压缩方式 | 仅 store（0）与 deflate（8）；不支持 zip64 |
 
 ### 5.7 完整示例
@@ -989,7 +989,7 @@ function resumeThemeDev(): Promise<void>;
 
 - 确认压缩包内有 `theme.json`。
 - 确认压缩方式为 store 或 deflate，而非 zip64 / bzip2 / lzma。
-- 确认文件不超过 8 MiB。
+- 压缩包没有大小上限；如果文件特别大，请确认设备内存充足，并注意安装后会一并写入 `localStorage`。
 - 某些旧版 WebView 可能不支持 `DecompressionStream("deflate-raw")`，此时请改用 `.json` 主题包。
 
 ### 主题已启用但颜色没变
