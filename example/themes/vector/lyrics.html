@@ -10,26 +10,50 @@
    *
    * Copy this file into a pack as `lyrics.html`. The app runs it in a sandboxed
    * iframe, injects this pack's theme tokens as CSS variables, and exposes
-   * `window.welkin` for playback data and commands. The layout intentionally
-   * follows the classic Welkin player: cover/transport on the left, lyrics on
-   * the right.
+   * `window.welkin` for playback data and commands.
+   *
+   * Vector's take: a quiet signal console. The album cover sits inside a
+   * hairline instrument frame; the lyric field is treated as a numbered
+   * transcript with the active line as the playhead. Everything is built from
+   * the pack's semantic tokens, so light/dark and accent switches carry over.
    */
   :root {
-    --bg: #0b0c0f;
-    --surface: #131519;
-    --fg: #f3f4f6;
-    --muted: #9aa1ab;
-    --dim: #616873;
-    --line: rgba(255, 255, 255, 0.14);
-    --line-strong: rgba(255, 255, 255, 0.32);
-    --accent: #f0a500;
-    --accent-fg: #101216;
-    --line-size: 38px;
+    --bg: #0d0f12;
+    --surface: #14171c;
+    --elevated: #1a1e24;
+    --fg: #e9edf3;
+    --muted: #98a2b1;
+    --dim: #626d7d;
+    --line: rgba(233, 237, 243, 0.1);
+    --line-strong: rgba(233, 237, 243, 0.22);
+    --hover: rgba(233, 237, 243, 0.05);
+    --active: rgba(233, 237, 243, 0.09);
+    --shadow: rgba(0, 0, 0, 0.5);
+    --accent: #c6ff6a;
+    --accent-fg: #11150a;
+    --track-color: var(--accent);
+
+    --lyric-size: 38px;
     --translation-size: 26px;
     --line-spacing: 24px;
     --line-weight: 600;
     --line-weight-active: 800;
-    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+    --line-weight-bg: 500;
+    --line-weight-ruby: 400;
+    --lyric-scale: 1;
+
+    --ui: "Avenir Next", "Segoe UI", "Noto Sans SC", "PingFang SC",
+      "Microsoft YaHei", system-ui, sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", "Cascadia Mono", "Roboto Mono",
+      Consolas, monospace;
+    --radius: 14px;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --pad-x: clamp(22px, 3.6vw, 58px);
+    --pad-y: clamp(18px, 2.6vh, 30px);
+
+    color-scheme: dark;
+    font-family: var(--ui);
+    background: var(--bg);
   }
 
   * { box-sizing: border-box; }
@@ -44,396 +68,1183 @@
     color: var(--fg);
   }
 
+  body {
+    font-family: var(--ui);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
   button, input { font: inherit; }
+  button { -webkit-tap-highlight-color: transparent; }
+  button:focus-visible, input:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--fg); }
 
   .stage {
     position: relative;
     height: 100%;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: clamp(8px, 1.8vh, 20px);
+    padding:
+      max(var(--pad-y), env(safe-area-inset-top))
+      max(var(--pad-x), env(safe-area-inset-right))
+      max(var(--pad-y), env(safe-area-inset-bottom))
+      max(var(--pad-x), env(safe-area-inset-left));
     overflow: hidden;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    isolation: isolate;
   }
 
-  .glow,
-  .stripe {
+  /* ------------------------------------------------------------------ *
+   * Atmosphere
+   * ------------------------------------------------------------------ */
+
+  .ambient {
     position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
     pointer-events: none;
   }
 
-  .glow {
+  .ambient::before {
+    content: "";
+    position: absolute;
     inset: 0;
-    opacity: 0.2;
-    background:
-      radial-gradient(circle at 20% 20%, var(--track-color, transparent), transparent 55%),
-      radial-gradient(circle at 80% 80%, var(--track-color, transparent), transparent 55%);
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, var(--fg) 3.6%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--fg) 3.6%, transparent) 1px, transparent 1px);
+    background-size: 88px 88px;
+    -webkit-mask-image: radial-gradient(ellipse 86% 76% at 52% 42%, #000 8%, transparent 78%);
+    mask-image: radial-gradient(ellipse 86% 76% at 52% 42%, #000 8%, transparent 78%);
+    opacity: 0.7;
   }
 
-  .stripe {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  .ambient::after {
+    content: "";
+    position: absolute;
+    left: -22vw;
+    top: -42vh;
+    width: 92vw;
+    height: 92vw;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--track-color) 20%, transparent) 0%,
+      transparent 62%
+    );
+    filter: blur(36px);
+    opacity: 0.9;
+    transition: background 900ms var(--ease);
   }
 
-  .stripe-a {
-    right: -8rem;
-    top: 50%;
-    height: 150%;
-    width: 10rem;
-    transform: translateY(-50%) rotate(18deg);
+  .beam {
+    position: absolute;
+    top: -30%;
+    right: 14%;
+    width: 1px;
+    height: 160%;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      color-mix(in srgb, var(--accent) 55%, transparent),
+      transparent
+    );
+    transform: rotate(16deg);
+    opacity: 0.45;
   }
 
-  .stripe-b {
-    left: -6rem;
-    bottom: 0;
-    height: 60%;
-    width: 6rem;
-    transform: rotate(-18deg);
-    background: color-mix(in srgb, var(--accent) 5%, transparent);
+  .beam.second {
+    right: 24%;
+    opacity: 0.16;
+    transform: rotate(16deg) scaleY(0.72);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Top bar
+   * ------------------------------------------------------------------ */
+
+  .topbar {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 34px;
+    animation: rise 700ms var(--ease) both;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .brand .live {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--dim);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--dim) 12%, transparent);
+    transition: background 300ms, box-shadow 300ms;
+  }
+
+  .stage[data-playing="true"] .brand .live {
+    background: var(--accent);
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent),
+      0 0 14px color-mix(in srgb, var(--accent) 55%, transparent);
+    animation: breathe 2.8s ease-in-out infinite;
+  }
+
+  .brand b {
+    font-weight: 600;
+    color: var(--fg);
+    letter-spacing: 0.2em;
+  }
+
+  .brand .slash, .brand .muted { color: var(--dim); }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .key {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    font-family: var(--mono);
+    font-size: 8.5px;
+    letter-spacing: 0.12em;
+    color: var(--dim);
   }
 
   .chrome {
-    position: absolute;
-    top: calc(env(safe-area-inset-top) + 2rem);
-    right: 2rem;
-    z-index: 30;
     display: flex;
-    gap: 1rem;
+    align-items: center;
+    gap: 10px;
+    transition: opacity 320ms var(--ease), transform 320ms var(--ease);
+  }
+
+  .stage[data-controls="false"] .chrome {
     opacity: 0;
-    transform: translateY(-0.5rem);
-    transition: opacity 300ms ease, transform 300ms ease;
+    transform: translateY(-6px);
+    pointer-events: none;
   }
 
-  .stage[data-controls="true"] .chrome,
-  .chrome:focus-within {
+  .stage[data-controls="false"] .chrome:focus-within {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
+    pointer-events: auto;
   }
 
-  .chrome button {
+  .icon-button {
     display: grid;
     place-items: center;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 36px;
+    height: 36px;
+    padding: 0;
     border: 1px solid var(--line);
-    background: color-mix(in srgb, var(--bg) 60%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--surface) 58%, transparent);
     color: var(--muted);
-    backdrop-filter: blur(8px);
+    backdrop-filter: blur(12px);
     cursor: pointer;
-    transition: border-color 180ms ease, color 180ms ease;
+    transition: color 180ms, border-color 180ms, background 180ms, transform 180ms;
   }
 
-  .chrome button:hover { border-color: var(--fg); color: var(--fg); }
+  .icon-button:hover {
+    color: var(--fg);
+    border-color: var(--line-strong);
+    background: var(--surface);
+  }
+
+  .icon-button:active { transform: scale(0.96); }
+  .icon-button svg { width: 15px; height: 15px; }
+
+  /* ------------------------------------------------------------------ *
+   * Main split
+   * ------------------------------------------------------------------ */
 
   .main {
     position: relative;
-    z-index: 10;
-    flex: 1;
-    min-height: 0;
+    z-index: 2;
     display: grid;
-    grid-template-columns: minmax(0, 0.34fr) minmax(0, 0.66fr);
-    gap: 4rem;
-    padding: 2rem 4rem;
+    grid-template-columns: minmax(260px, 0.36fr) minmax(0, 0.64fr);
+    gap: clamp(2rem, 5vw, 6.5rem);
+    min-height: 0;
+    padding: clamp(4px, 1.6vh, 18px) 0;
   }
 
+  /* Deck ------------------------------------------------------------- */
+
   .deck {
-    min-height: 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 1rem;
+    min-height: 0;
+    animation: rise 700ms 60ms var(--ease) both;
+  }
+
+  .art-shell {
+    position: relative;
+    width: 100%;
+    max-width: min(400px, 40vh);
+    margin: 0 auto;
+    isolation: isolate;
+  }
+
+  .art-shell::before {
+    content: "";
+    position: absolute;
+    inset: 14% 5% -7%;
+    z-index: -1;
+    border-radius: 50%;
+    background: radial-gradient(
+      ellipse at 50% 50%,
+      color-mix(in srgb, var(--track-color) 30%, transparent),
+      transparent 70%
+    );
+    filter: blur(38px);
+    opacity: 0.75;
+    transition: background 900ms var(--ease);
+  }
+
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+
+  .eyebrow .now {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .eyebrow .pip {
+    width: 5px;
+    height: 5px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--dim);
+    transition: background 300ms;
+  }
+
+  .stage[data-playing="true"] .eyebrow .pip { background: var(--accent); }
+
+  .eyebrow .time {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+  }
+
+  .art-frame {
+    position: relative;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: calc(var(--radius) + 8px);
+    background: color-mix(in srgb, var(--surface) 64%, transparent);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent),
+      0 42px 90px -52px var(--shadow);
   }
 
   .art {
     position: relative;
     width: 100%;
-    max-width: 420px;
     aspect-ratio: 1;
-    margin: 0 auto;
     overflow: hidden;
-    background: var(--track-color, var(--surface));
-    border-radius: 1rem;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
+    border-radius: var(--radius);
+    background:
+      radial-gradient(circle at 28% 22%, color-mix(in srgb, var(--fg) 12%, transparent), transparent 55%),
+      var(--track-color);
   }
 
   .art img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    display: block;
+    opacity: 0;
+    transition: opacity 420ms var(--ease);
   }
+
+  .art img.is-loaded { opacity: 1; }
 
   .art .initial {
     display: grid;
     place-items: center;
+    width: 100%;
     height: 100%;
-    font-size: 6rem;
-    font-weight: 900;
-    color: color-mix(in srgb, var(--fg) 90%, transparent);
+    font-size: clamp(4rem, 9vw, 7rem);
+    font-weight: 800;
+    letter-spacing: -0.06em;
+    color: color-mix(in srgb, var(--fg) 88%, transparent);
+    text-shadow: 0 18px 40px color-mix(in srgb, #000 30%, transparent);
   }
 
-  .meta { width: 100%; max-width: 420px; margin: 0 auto; }
+  .tick {
+    position: absolute;
+    width: 11px;
+    height: 11px;
+    border: 0 solid color-mix(in srgb, var(--accent) 62%, transparent);
+    pointer-events: none;
+  }
+
+  .tick.tl { top: -1px; left: -1px; border-top-width: 1px; border-left-width: 1px; border-top-left-radius: 5px; }
+  .tick.tr { top: -1px; right: -1px; border-top-width: 1px; border-right-width: 1px; border-top-right-radius: 5px; }
+  .tick.bl { bottom: -1px; left: -1px; border-bottom-width: 1px; border-left-width: 1px; border-bottom-left-radius: 5px; }
+  .tick.br { bottom: -1px; right: -1px; border-bottom-width: 1px; border-right-width: 1px; border-bottom-right-radius: 5px; }
+
+  .meta {
+    width: 100%;
+    max-width: min(400px, 40vh);
+    margin: clamp(14px, 2.4vh, 24px) auto 0;
+  }
 
   .meta h1 {
-    margin: 0.75rem 0 0;
-    font-size: clamp(1.5rem, 2.4vw, 2rem);
-    font-weight: 900;
-    letter-spacing: -0.02em;
-    white-space: nowrap;
+    margin: 0;
     overflow: hidden;
+    color: var(--fg);
+    font-size: clamp(1.35rem, 1.9vw, 1.9rem);
+    font-weight: 700;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .artist {
-    margin-top: 0.5rem;
+  .byline {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    min-width: 0;
+    margin-top: 7px;
+    color: var(--muted);
+    font-size: 0.92rem;
+    line-height: 1.3;
+  }
+
+  .byline .artist,
+  .byline .album {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .byline .album {
+    flex: 0 1 auto;
+    padding-left: 9px;
+    border-left: 1px solid var(--line);
     color: var(--dim);
-    font-size: 1rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.03em;
   }
 
-  .transport { width: 100%; max-width: 420px; margin: 1rem auto 0; }
+  .byline .album:empty { display: none; }
+
+  /* Transport -------------------------------------------------------- */
+
+  .transport {
+    width: 100%;
+    max-width: min(400px, 40vh);
+    margin: clamp(14px, 2.6vh, 26px) auto 0;
+  }
 
   .seek {
     --fill: 0%;
     --buffered: 0%;
+    display: block;
     width: 100%;
-    height: 5px;
-    margin: 0.5rem 0 0;
+    height: 18px;
+    margin: 0;
+    padding: 0;
     appearance: none;
+    -webkit-appearance: none;
+    border: 0;
     background:
-      linear-gradient(to right, var(--accent) var(--fill), transparent var(--fill)) no-repeat,
-      linear-gradient(to right, var(--line-strong) var(--buffered), transparent var(--buffered)) no-repeat,
-      var(--line);
+      linear-gradient(to right, var(--accent) var(--fill), transparent var(--fill)) center / 100% 3px no-repeat,
+      linear-gradient(to right, color-mix(in srgb, var(--line-strong) 85%, transparent) var(--buffered), transparent var(--buffered)) center / 100% 3px no-repeat,
+      linear-gradient(to right, var(--line) 0 100%) center / 100% 2px no-repeat;
     cursor: pointer;
+  }
+
+  .seek::-webkit-slider-runnable-track {
+    height: 18px;
+    background: transparent;
   }
 
   .seek::-webkit-slider-thumb {
     appearance: none;
-    width: 12px;
-    height: 12px;
-    background: var(--accent);
+    -webkit-appearance: none;
+    width: 11px;
+    height: 11px;
+    margin-top: 3.5px;
     border: 0;
-    cursor: pointer;
+    border-radius: 3px;
+    background: var(--accent);
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--accent) 13%, transparent),
+      0 2px 8px color-mix(in srgb, var(--accent) 45%, transparent);
+    cursor: grab;
+    transition: transform 160ms var(--ease), box-shadow 160ms;
   }
 
-  .seek:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-
-  .times {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 0.4rem;
-    color: var(--muted);
-    font: 500 0.8rem/1 ui-monospace, "SFMono-Regular", Consolas, monospace;
-    font-variant-numeric: tabular-nums;
+  .seek:hover::-webkit-slider-thumb,
+  .seek:focus-visible::-webkit-slider-thumb {
+    transform: scale(1.18);
+    box-shadow:
+      0 0 0 6px color-mix(in srgb, var(--accent) 12%, transparent),
+      0 2px 10px color-mix(in srgb, var(--accent) 55%, transparent);
   }
 
-  .buttons {
+  .seek:active::-webkit-slider-thumb { cursor: grabbing; }
+
+  .seek::-moz-range-track {
+    height: 18px;
+    background: transparent;
+  }
+
+  .seek::-moz-range-thumb {
+    width: 11px;
+    height: 11px;
+    border: 0;
+    border-radius: 3px;
+    background: var(--accent);
+  }
+
+  .time-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    margin-top: 0.75rem;
+    margin-top: 2px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
   }
 
-  .buttons button {
+  .time-row #total {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+    transition: color 160ms;
+  }
+
+  .time-row #total:hover { color: var(--fg); }
+
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+    margin-top: clamp(8px, 1.6vh, 14px);
+  }
+
+  .cluster {
+    display: flex;
+    align-items: center;
+    gap: clamp(6px, 1vw, 14px);
+  }
+
+  .cluster:first-child { justify-content: flex-start; }
+  .cluster:last-child { justify-content: flex-end; }
+
+  .ctrl {
+    position: relative;
     display: grid;
     place-items: center;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 40px;
+    height: 40px;
+    padding: 0;
     border: 0;
+    border-radius: 50%;
     background: transparent;
     color: var(--fg);
     cursor: pointer;
-    transition: color 150ms ease, transform 150ms ease;
+    transition: color 180ms, background 180ms, transform 180ms;
   }
 
-  .buttons button:hover { color: var(--accent); }
-  .buttons button:active { transform: scale(0.95); }
-  .buttons button.mode { color: var(--muted); width: 2.25rem; height: 2.25rem; }
-  .buttons button.mode.on { color: var(--accent); }
+  .ctrl:hover { color: var(--accent); background: var(--hover); }
+  .ctrl:active { transform: scale(0.94); }
+  .ctrl svg { width: 18px; height: 18px; }
 
-  .buttons .play {
-    width: 2.75rem;
-    height: 2.75rem;
+  .ctrl.small {
+    width: 34px;
+    height: 34px;
+    color: var(--muted);
+  }
+
+  .ctrl.small svg { width: 15px; height: 15px; }
+  .ctrl.small.on { color: var(--accent); }
+
+  .ctrl.small.on::after {
+    content: "";
+    position: absolute;
+    bottom: 4px;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .play {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
     background: var(--accent);
     color: var(--accent-fg);
-    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+    box-shadow:
+      0 10px 26px -16px color-mix(in srgb, var(--accent) 62%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+    transition: transform 180ms var(--ease), filter 180ms, box-shadow 180ms;
   }
 
-  .buttons .play:hover { color: var(--accent-fg); transform: scale(1.03); }
+  .play:hover {
+    color: var(--accent-fg);
+    background: var(--accent);
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow:
+      0 14px 32px -16px color-mix(in srgb, var(--accent) 72%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
 
-  .middle { display: flex; align-items: center; gap: 0.5rem; }
+  .play:active { transform: scale(0.96); filter: none; }
+  .play svg { width: 20px; height: 20px; }
 
-  .lyrics-wrap {
+  /* Lyrics ----------------------------------------------------------- */
+
+  .lyrics-panel {
     position: relative;
+    display: flex;
+    flex-direction: column;
     min-height: 0;
-    overflow: hidden;
+    padding-left: clamp(24px, 3.6vw, 64px);
+    border-left: 1px solid var(--line);
+    animation: rise 700ms 120ms var(--ease) both;
+  }
+
+  .lyrics-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 13px;
+    border-bottom: 1px solid var(--line);
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .lyrics-head .bar {
+    width: 18px;
+    height: 1px;
+    background: var(--accent);
+  }
+
+  .lyrics-head .count {
+    margin-left: auto;
+    color: var(--muted);
+    letter-spacing: 0.14em;
+    font-variant-numeric: tabular-nums;
   }
 
   .lyrics {
-    height: 100%;
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 38vh 10px 42vh 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
-    padding: 45vh 0 45vh 2.5rem;
-    border-left: 1px solid var(--line);
-    mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 94%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 2%, #000 12%, #000 92%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, transparent 2%, #000 12%, #000 92%, transparent 100%);
   }
 
   .lyrics::-webkit-scrollbar { display: none; }
 
   .line {
-    margin-bottom: var(--line-spacing);
-    opacity: 0.72;
-    transition: opacity 800ms cubic-bezier(0.22, 1, 0.36, 1);
+    position: relative;
+    display: grid;
+    grid-template-columns: clamp(2rem, 3vw, 2.8rem) minmax(0, 1fr);
+    gap: clamp(0.7rem, 1.3vw, 1.25rem);
+    margin-bottom: calc(var(--line-spacing) * var(--lyric-scale));
+    padding: clamp(4px, 0.7vh, 9px) 0;
+    opacity: 0.56;
+    cursor: pointer;
     contain: layout paint style;
+    transition: opacity 600ms var(--ease);
   }
 
+  .line:hover { opacity: 0.82; }
   .line.active { opacity: 1; }
-  .line.bg { opacity: 0.6; margin-bottom: calc(var(--line-spacing) * 0.5); }
-  .line.bg.active { opacity: 0.85; }
-  .line.duet { text-align: right; }
+
+  .line .no {
+    padding-top: 0.78em;
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+    text-align: right;
+    user-select: none;
+    transition: color 260ms;
+  }
+
+  .line:hover .no { color: var(--muted); }
+  .line.active .no { color: var(--accent); }
+
+  .line.active .no::after {
+    content: "";
+    display: block;
+    width: 12px;
+    height: 1px;
+    margin: 6px 0 0 auto;
+    background: var(--accent);
+    opacity: 0.75;
+  }
+
+  .body {
+    min-width: 0;
+    max-width: 46rem;
+    text-wrap: pretty;
+  }
 
   .primary {
     margin: 0;
-    font-size: var(--line-size);
+    color: var(--muted);
+    font-size: calc(var(--lyric-size) * var(--lyric-scale));
     font-weight: var(--line-weight);
-    line-height: 1.4;
+    line-height: 1.38;
+    letter-spacing: -0.012em;
+    transition: color 500ms var(--ease);
   }
 
-  .line.active .primary { font-weight: var(--line-weight-active); color: var(--fg); }
-
-  .line.bg .primary {
-    font-size: calc(var(--line-size) * 0.68);
-    font-weight: calc(var(--line-weight) - 100);
+  .line.active .primary {
+    color: var(--fg);
+    font-weight: var(--line-weight-active);
   }
 
   .word {
     display: inline;
-    color: var(--muted);
+    color: inherit;
     -webkit-text-fill-color: currentColor;
   }
-
-  .line.bg .word { color: var(--dim); }
 
   .line.active .word {
     --word-sung: var(--accent);
     --word-rest: var(--fg);
-    background: linear-gradient(90deg, var(--word-sung) var(--word-progress, 0%), var(--word-rest) var(--word-progress, 0%));
+    background: linear-gradient(
+      90deg,
+      var(--word-sung) var(--word-progress, 0%),
+      var(--word-rest) var(--word-progress, 0%)
+    );
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
     -webkit-text-fill-color: transparent;
   }
 
-  .line.bg.active .word {
-    --word-rest: var(--muted);
+  .line.bg.active .word { --word-rest: var(--muted); }
+
+  .translation,
+  .roman {
+    max-width: 40rem;
+    margin: clamp(3px, 0.55vh, 7px) 0 0;
+    color: var(--dim);
+    font-size: calc(var(--translation-size) * var(--lyric-scale));
+    font-weight: 400;
+    line-height: 1.45;
+    letter-spacing: 0.005em;
+    text-wrap: pretty;
+    transition: color 500ms var(--ease);
+  }
+
+  .line.active .translation { color: var(--muted); }
+
+  .roman {
+    margin-top: 2px;
+    font-size: calc(var(--translation-size) * 0.72 * var(--lyric-scale));
+    letter-spacing: 0.035em;
+    opacity: 0.8;
   }
 
   ruby { ruby-position: over; ruby-align: center; }
 
   .ruby-text {
-    font-size: 0.5em;
-    font-weight: calc(var(--line-weight) - 200);
     color: var(--muted);
+    font-size: 0.5em;
+    font-weight: var(--line-weight-ruby);
     -webkit-text-fill-color: currentColor;
   }
 
   .line.active .ruby-text {
-    background: linear-gradient(90deg, var(--accent) var(--word-progress, 0%), var(--fg) var(--word-progress, 0%));
+    --word-sung: var(--accent);
+    --word-rest: var(--muted);
+    background: linear-gradient(
+      90deg,
+      var(--word-sung) var(--word-progress, 0%),
+      var(--word-rest) var(--word-progress, 0%)
+    );
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
     -webkit-text-fill-color: transparent;
   }
 
-  .translation,
-  .roman {
-    margin: 0.35rem 0 0;
+  .line.bg { opacity: 0.3; }
+  .line.bg:hover { opacity: 0.62; }
+  .line.bg.active { opacity: 0.7; }
+
+  .line.bg .primary {
     color: var(--dim);
-    font-size: var(--translation-size);
-    line-height: 1.5;
+    font-size: calc(var(--lyric-size) * 0.7 * var(--lyric-scale));
+    font-weight: var(--line-weight-bg);
   }
 
-  .roman { margin-top: 0.2rem; font-size: calc(var(--translation-size) * 0.9); opacity: 0.85; }
-  .line.bg .translation { font-size: calc(var(--translation-size) * 0.85); }
+  .line.bg.active .primary { color: var(--muted); }
+
+  .line.bg .translation {
+    font-size: calc(var(--translation-size) * 0.78 * var(--lyric-scale));
+  }
+
+  .line.duet {
+    grid-template-columns: minmax(0, 1fr) clamp(2rem, 3vw, 2.8rem);
+  }
+
+  .line.duet .body {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: end;
+    text-align: right;
+  }
+
+  .line.duet .no {
+    grid-column: 2;
+    grid-row: 1;
+    padding-top: 0.78em;
+    text-align: left;
+  }
+
+  .line.duet.active .no::after { margin-left: 0; }
 
   .status {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
     margin: 0;
-    padding: 1rem 0;
+    padding: 8vh 0;
     color: var(--muted);
-    font-size: 0.9rem;
   }
 
-  @media (max-width: 860px) {
+  .status-main { margin: 0; font-size: 1rem; letter-spacing: -0.01em; }
+  .status-sub {
+    margin: 0;
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+
+  /* Status bar ------------------------------------------------------- */
+
+  .statusbar {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 24px;
+    padding-top: clamp(7px, 1.2vh, 12px);
+    border-top: 1px solid var(--line);
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    animation: rise 700ms 180ms var(--ease) both;
+  }
+
+  .state {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+
+  .state .pip {
+    width: 4px;
+    height: 4px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--dim);
+    transition: background 300ms, box-shadow 300ms;
+  }
+
+  .stage[data-playing="true"] .state .pip {
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+
+  .state .rate { color: var(--muted); }
+  .state .rate:empty { display: none; }
+  .state .rate::before { content: "/"; margin-right: 9px; color: var(--dim); }
+
+  .hints {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    white-space: nowrap;
+  }
+
+  .hints b {
+    font-weight: 500;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Responsive
+   * ------------------------------------------------------------------ */
+
+  @media (max-height: 660px) and (min-width: 901px) {
+    .eyebrow { display: none; }
+    .art-shell, .meta, .transport { max-width: min(340px, 34vh); }
+    .meta { margin-top: 10px; }
+    .transport { margin-top: 10px; }
+    .line { margin-bottom: calc(var(--line-spacing) * 0.8); }
+  }
+
+  @media (max-width: 900px) {
+    :root { --lyric-scale: 0.82; }
+
+    .stage { gap: 4px; padding-top: max(14px, env(safe-area-inset-top)); }
+
     .main {
       grid-template-columns: 1fr;
       grid-template-rows: minmax(0, 1fr) auto;
-      gap: 1rem;
-      padding: 1rem 1.25rem;
+      gap: 0;
+      padding: 6px 0 0;
     }
 
-    .deck { display: none; }
-    .lyrics { border-left: 0; padding: 4rem 0.25rem 6rem; mask-image: linear-gradient(to bottom, transparent 0%, #000 5%, #000 95%, transparent 100%); }
-    .chrome { top: calc(env(safe-area-inset-top) + 1rem); right: 1rem; opacity: 1; transform: none; }
+    .lyrics-panel {
+      grid-row: 1;
+      padding-left: 0;
+      border-left: 0;
+    }
+
+    .lyrics-head {
+      padding-bottom: 10px;
+      font-size: 8.5px;
+    }
+
+    .lyrics {
+      padding: 32vh 0 30vh;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 2%, #000 10%, #000 93%, transparent 100%);
+      mask-image: linear-gradient(to bottom, transparent 0%, transparent 2%, #000 10%, #000 93%, transparent 100%);
+    }
+
+    .deck {
+      position: relative;
+      grid-row: 2;
+      display: grid;
+      grid-template-columns: 48px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 2px 2px;
+      border-top: 1px solid var(--line);
+    }
+
+    .deck::before {
+      content: "";
+      position: absolute;
+      top: -1px;
+      left: 0;
+      width: var(--mobile-progress, 0%);
+      height: 2px;
+      background: var(--accent);
+      box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+      transition: width 180ms linear;
+    }
+
+    .art-shell { width: 48px; max-width: none; margin: 0; }
+    .art-shell::before { display: none; }
+    .eyebrow, .tick { display: none; }
+
+    .art-frame {
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      background: none;
+      box-shadow: none;
+    }
+
+    .art { border-radius: 10px; }
+    .art .initial { font-size: 1.2rem; }
+
+    .meta {
+      max-width: none;
+      min-width: 0;
+      margin: 0;
+    }
+
+    .meta h1 { font-size: 15px; letter-spacing: -0.02em; }
+
+    .byline { margin-top: 2px; gap: 6px; font-size: 11px; }
+    .byline .album { display: none; }
+
+    .transport { width: auto; max-width: none; margin: 0; }
+    .seek, .time-row { display: none; }
+
+    .key { display: none; }
+    .icon-button { width: 40px; height: 40px; }
+
+    .controls { display: block; margin: 0; }
+    .cluster:first-child,
+    .cluster:last-child { display: none; }
+    .cluster:nth-child(2) {
+      display: flex;
+      justify-content: flex-end;
+      gap: 2px;
+    }
+
+    .ctrl { width: 40px; height: 40px; }
+    .ctrl svg { width: 17px; height: 17px; }
+    .play { width: 48px; height: 48px; border-radius: 14px; }
+    .play svg { width: 19px; height: 19px; }
+
+    .lyrics .line { grid-template-columns: 1.9rem minmax(0, 1fr); gap: 0.6rem; }
+    .lyrics .line.duet { grid-template-columns: minmax(0, 1fr) 1.9rem; }
+
+    .statusbar { padding-top: 8px; }
+    .hints { display: none; }
+  }
+
+  @media (max-width: 560px) {
+    :root { --lyric-scale: 0.72; }
+
+    .stage {
+      padding-left: max(15px, env(safe-area-inset-left));
+      padding-right: max(15px, env(safe-area-inset-right));
+    }
+
+    .brand { font-size: 9px; letter-spacing: 0.18em; }
+    .brand .later, .brand .slash { display: none; }
+
+    .lyrics { padding: 27vh 0 27vh; }
+    .lyrics .line { grid-template-columns: minmax(0, 1fr); }
+    .line .no { display: none; }
+    .lyrics .line.duet { grid-template-columns: minmax(0, 1fr); }
+
+    .deck { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; }
+    .art-shell { width: 44px; }
+  }
+
+  @media (hover: none) {
+    .stage[data-controls="false"] .chrome {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes breathe {
+    0%, 100% { opacity: 0.55; transform: scale(0.9); }
+    50% { opacity: 1; transform: scale(1); }
   }
 </style>
 </head>
 <body>
-<div class="stage" id="stage" data-controls="true">
-  <div class="glow"></div>
-  <div class="stripe stripe-a"></div>
-  <div class="stripe stripe-b"></div>
-
-  <div class="chrome">
-    <button type="button" id="close" title="退出播放页" aria-label="退出播放页">✕</button>
+<div class="stage" id="stage" data-controls="true" data-playing="false">
+  <div class="ambient">
+    <div class="beam"></div>
+    <div class="beam second"></div>
   </div>
 
+  <header class="topbar">
+    <div class="brand">
+      <span class="live" aria-hidden="true"></span>
+      <span><b>WELKIN</b> <span class="slash">/</span> <span class="later">LYRICS</span></span>
+    </div>
+    <div class="top-actions chrome">
+      <span class="key" aria-hidden="true">ESC</span>
+      <button type="button" class="icon-button" id="close" title="退出播放页" aria-label="退出播放页">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
   <main class="main">
-    <section class="deck">
-      <div class="art" id="art">
-        <span class="initial" id="initial">♪</span>
-        <img id="cover" alt="" decoding="async" hidden>
+    <section class="deck" aria-label="正在播放">
+      <div class="art-shell">
+        <div class="eyebrow">
+          <span class="now"><span class="pip" aria-hidden="true"></span><span id="now-label">STANDBY</span></span>
+          <span class="time" id="duration-text"></span>
+        </div>
+        <div class="art-frame">
+          <span class="tick tl" aria-hidden="true"></span>
+          <span class="tick tr" aria-hidden="true"></span>
+          <span class="tick bl" aria-hidden="true"></span>
+          <span class="tick br" aria-hidden="true"></span>
+          <div class="art" id="art">
+            <span class="initial" id="initial">♪</span>
+            <img id="cover" alt="" decoding="async" hidden>
+          </div>
+        </div>
       </div>
+
       <div class="meta">
         <h1 id="title">未在播放</h1>
-        <p class="artist" id="artist"></p>
+        <div class="byline">
+          <span class="artist" id="artist">选择一首歌曲开始</span>
+          <span class="album" id="album"></span>
+        </div>
       </div>
+
       <div class="transport">
         <input class="seek" id="seek" type="range" min="0" max="100" value="0" step="0.01" aria-label="播放进度">
-        <div class="times">
+        <div class="time-row">
           <span id="elapsed">0:00</span>
-          <span id="total">0:00</span>
+          <button type="button" id="total" title="显示剩余时间" aria-label="显示剩余时间">0:00</button>
         </div>
-        <div class="buttons">
-          <button type="button" class="mode" id="shuffle" title="随机播放" aria-label="随机播放">⤨</button>
-          <div class="middle">
-            <button type="button" id="previous" title="上一首" aria-label="上一首">⏮</button>
-            <button type="button" class="play" id="play" title="播放" aria-label="播放">▶</button>
-            <button type="button" id="next" title="下一首" aria-label="下一首">⏭</button>
+        <div class="controls">
+          <div class="cluster">
+            <button type="button" class="ctrl small" id="shuffle" title="随机播放" aria-label="随机播放" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 3h5v5" /><path d="M4 20 21 3" /><path d="M21 16v5h-5" /><path d="m15 15 6 6" /><path d="M4 4l5 5" />
+              </svg>
+            </button>
           </div>
-          <button type="button" class="mode" id="repeat" title="循环" aria-label="循环">↻</button>
+          <div class="cluster">
+            <button type="button" class="ctrl" id="previous" title="上一首" aria-label="上一首">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 5v14" /><path d="M19 6.5v11L10 12z" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+            <button type="button" class="ctrl play" id="play" title="播放" aria-label="播放">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
+              </svg>
+            </button>
+            <button type="button" class="ctrl" id="next" title="下一首" aria-label="下一首">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17 5v14" /><path d="M5 6.5v11L14 12z" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+          </div>
+          <div class="cluster">
+            <button type="button" class="ctrl small" id="repeat" title="循环关闭" aria-label="循环关闭" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m17 2 4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="m7 22-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="lyrics-wrap">
-      <div class="lyrics" id="lyrics">
-        <p class="status" id="status">暂无歌词</p>
+    <section class="lyrics-panel" aria-label="歌词">
+      <div class="lyrics-head">
+        <span class="bar" aria-hidden="true"></span>
+        <span class="word-label">LYRICS</span>
+        <span class="count" id="count">—</span>
+      </div>
+      <div class="lyrics" id="lyrics" role="log" aria-live="off">
+        <div class="status" id="status">
+          <p class="status-main">正在获取歌词</p>
+          <p class="status-sub">FETCHING LYRICS</p>
+        </div>
       </div>
     </section>
   </main>
+
+  <footer class="statusbar">
+    <div class="state">
+      <span class="pip" aria-hidden="true"></span>
+      <span id="state-label">STANDBY</span>
+      <span class="rate" id="rate"></span>
+    </div>
+    <div class="hints">
+      <span><b>SPACE</b> 播放 / 暂停</span>
+      <span><b>← →</b> 跳转</span>
+      <span><b>ESC</b> 退出</span>
+    </div>
+  </footer>
 </div>
 
 <script>
 (function () {
   "use strict";
 
+  var ICONS = {
+    play: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="7" y="5" width="3.6" height="14" rx="1.1" fill="currentColor"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.1" fill="currentColor"/></svg>',
+    repeat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>',
+    repeatOne: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1.5v5"/></svg>'
+  };
+
   var stage = document.getElementById("stage");
   var cover = document.getElementById("cover");
   var initial = document.getElementById("initial");
   var title = document.getElementById("title");
   var artist = document.getElementById("artist");
+  var album = document.getElementById("album");
+  var nowLabel = document.getElementById("now-label");
+  var durationText = document.getElementById("duration-text");
   var seek = document.getElementById("seek");
   var elapsed = document.getElementById("elapsed");
   var total = document.getElementById("total");
@@ -444,39 +1255,66 @@
   var repeat = document.getElementById("repeat");
   var close = document.getElementById("close");
   var lyricsEl = document.getElementById("lyrics");
-  var status = document.getElementById("status");
+  var statusEl = document.getElementById("status");
+  var countEl = document.getElementById("count");
+  var stateLabel = document.getElementById("state-label");
+  var rateEl = document.getElementById("rate");
 
   var current = { track: null, lyrics: null, progress: null, settings: null };
   var anchorAt = performance.now();
-  var anchorPosition = 0;
   var lastActive = -1;
   var rows = [];
   var wordCache = [];
   var seekDragging = false;
   var seekPreview = null;
   var pendingSeek = false;
+  var showRemaining = false;
+  var manualUntil = 0;
   var controlsTimer = 0;
-  var raf = 0;
+  var lastBump = 0;
+  var lastClock = "";
+  var lastTotal = "";
+  var lastPlaying = null;
+  var lastRepeat = null;
+  var lastShuffle = null;
+  var lastRate = "";
+  var reducedMotion = false;
+  try {
+    reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch (error) { /* matchMedia is unavailable in very old webviews. */ }
 
   function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
   }
 
-  function formatClock(seconds) {
-    var value = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
-    return Math.floor(value / 60) + ":" + String(value % 60).padStart(2, "0");
+  function pad(value) {
+    return String(value).padStart(2, "0");
   }
 
-  function setControls(visible) {
-    stage.dataset.controls = visible ? "true" : "false";
+  function formatClock(seconds) {
+    var value = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+    if (value >= 3600) {
+      return Math.floor(value / 3600) + ":" + pad(Math.floor((value % 3600) / 60)) + ":" + pad(value % 60);
+    }
+    return Math.floor(value / 60) + ":" + pad(value % 60);
+  }
+
+  function formatRate(rate) {
+    if (!Number.isFinite(rate) || rate <= 0) return "";
+    var khz = rate / 1000;
+    var text = (khz % 1 === 0 ? khz.toFixed(0) : khz.toFixed(1)) + " kHz";
+    return rate > 48000 ? "HI-RES / " + text : text;
   }
 
   function bumpControls() {
-    setControls(true);
+    var now = performance.now();
+    if (now - lastBump < 80) return;
+    lastBump = now;
+    stage.dataset.controls = "true";
     clearTimeout(controlsTimer);
     controlsTimer = setTimeout(function () {
-      if (!lyricsEl.matches(":hover") && !seekDragging) setControls(false);
-    }, 1600);
+      if (!document.querySelector(".chrome:hover")) stage.dataset.controls = "false";
+    }, 2400);
   }
 
   function positionMs() {
@@ -486,34 +1324,92 @@
     return Math.min(current.progress.duration || Infinity, base + (performance.now() - anchorAt) / 1000) * 1000;
   }
 
+  cover.addEventListener("error", function () {
+    cover.classList.remove("is-loaded");
+    cover.hidden = true;
+    initial.hidden = false;
+  });
+
+  /* ---------------------------------------------------------------- *
+   * Track
+   * ---------------------------------------------------------------- */
+
   function renderTrack() {
     var track = current.track;
-    if (!track) return;
+    if (!track) {
+      title.textContent = "未在播放";
+      artist.textContent = "选择一首歌曲开始";
+      album.textContent = "";
+      nowLabel.textContent = "STANDBY";
+      durationText.textContent = "";
+      initial.hidden = false;
+      cover.hidden = true;
+      cover.removeAttribute("src");
+      cover.classList.remove("is-loaded");
+      document.documentElement.style.setProperty("--track-color", "var(--accent)");
+      return;
+    }
+
     title.textContent = track.title || "未在播放";
-    artist.textContent = [track.artist, track.album].filter(Boolean).join(" · ");
+    artist.textContent = track.artist || "未知艺术家";
+    album.textContent = track.album || "";
+    durationText.textContent = track.durationText || "";
+    initial.textContent = (track.title || "♪").slice(0, 1);
+    document.title = [track.title, track.artist].filter(Boolean).join(" · ") || "Welkin Lyrics";
+    document.documentElement.style.setProperty("--track-color", track.color || "var(--accent)");
+
     if (track.cover) {
-      cover.src = track.cover;
+      if (cover.getAttribute("src") !== track.cover) {
+        cover.classList.remove("is-loaded");
+        cover.addEventListener("load", function onLoad() {
+          cover.classList.add("is-loaded");
+          cover.removeEventListener("load", onLoad);
+        });
+        cover.src = track.cover;
+      } else if (cover.complete && cover.naturalWidth > 0) {
+        cover.classList.add("is-loaded");
+      }
       cover.hidden = false;
       initial.hidden = true;
     } else {
-      cover.removeAttribute("src");
       cover.hidden = true;
+      cover.removeAttribute("src");
+      cover.classList.remove("is-loaded");
       initial.hidden = false;
-      initial.textContent = (track.title || "♪").slice(0, 1);
     }
-    document.documentElement.style.setProperty("--track-color", track.color || "transparent");
     bumpControls();
   }
 
+  /* ---------------------------------------------------------------- *
+   * Lyrics
+   * ---------------------------------------------------------------- */
+
   function clearLyrics() {
     for (var i = 0; i < rows.length; i += 1) rows[i].remove();
+    if (statusEl && statusEl.parentNode === lyricsEl) statusEl.remove();
     rows = [];
     wordCache = [];
     lastActive = -1;
   }
 
+  function showStatus(main, sub) {
+    clearLyrics();
+    statusEl = document.createElement("div");
+    statusEl.className = "status";
+    var mainEl = document.createElement("p");
+    mainEl.className = "status-main";
+    mainEl.textContent = main;
+    var subEl = document.createElement("p");
+    subEl.className = "status-sub";
+    subEl.textContent = sub;
+    statusEl.appendChild(mainEl);
+    statusEl.appendChild(subEl);
+    lyricsEl.appendChild(statusEl);
+  }
+
   function buildWords(line) {
     var fragment = document.createDocumentFragment();
+    var entries = [];
     var settings = current.settings || {};
     for (var i = 0; i < line.words.length; i += 1) {
       var word = line.words[i];
@@ -522,28 +1418,23 @@
       span.textContent = word.word;
       span.dataset.start = String(word.startTime);
       span.dataset.end = String(word.endTime);
-      span.dataset.index = String(i);
       span.dataset.lineStart = String(line.startTime);
       span.dataset.lineEnd = String(line.endTime);
+      var rt = null;
       if (settings.ruby && word.ruby && word.ruby.length) {
         var ruby = document.createElement("ruby");
-        var rt = document.createElement("rt");
+        rt = document.createElement("rt");
         rt.className = "ruby-text";
         rt.textContent = word.ruby.map(function (item) { return item.word; }).join("");
-        ruby.appendChild(span.cloneNode(true));
+        ruby.appendChild(span);
         ruby.appendChild(rt);
         fragment.appendChild(ruby);
-        span = ruby.firstChild;
       } else {
         fragment.appendChild(span);
       }
-      wordCache.push({
-        line: rows.length,
-        element: span,
-        rt: span.parentNode && span.parentNode.tagName === "RUBY" ? span.parentNode.querySelector("rt") : null,
-      });
+      entries.push({ element: span, rt: rt });
     }
-    return fragment;
+    return { fragment: fragment, entries: entries };
   }
 
   function renderLyrics() {
@@ -551,82 +1442,163 @@
     var payload = current.lyrics;
     var lines = payload && payload.lines ? payload.lines : [];
     var settings = current.settings || { translate: true, ruby: true };
+
     if (payload && payload.suppressed) {
-      status.textContent = "这首歌的歌词已禁用";
-      status.hidden = false;
-      lyricsEl.appendChild(status);
+      countEl.textContent = "—";
+      showStatus("这首歌的歌词已禁用", "LYRICS DISABLED");
       return;
     }
     if (!lines.length) {
-      status.textContent = payload && payload.status === "loading" ? "歌词加载中…" : "暂无歌词";
-      status.hidden = false;
-      lyricsEl.appendChild(status);
+      countEl.textContent = "—";
+      if (!payload || payload.status === "loading") {
+        showStatus("正在获取歌词", "FETCHING LYRICS");
+      } else {
+        showStatus("暂无歌词", "NO LYRICS AVAILABLE");
+      }
       return;
     }
-    status.hidden = true;
+
+    countEl.textContent = String(lines.length).padStart(3, "0");
     var fragment = document.createDocumentFragment();
     for (var i = 0; i < lines.length; i += 1) {
       var line = lines[i];
       var row = document.createElement("div");
       row.className = "line" + (line.isBG ? " bg" : "") + (line.isDuet ? " duet" : "");
       row.dataset.index = String(i);
+      row.dataset.start = String(line.startTime);
+      row.title = "跳转到 " + formatClock(line.startTime / 1000);
+
+      var no = document.createElement("span");
+      no.className = "no";
+      no.textContent = pad(i + 1);
+      no.setAttribute("aria-hidden", "true");
+
+      var body = document.createElement("div");
+      body.className = "body";
+
       var primary = document.createElement("p");
       primary.className = "primary";
-      primary.appendChild(buildWords(line));
-      row.appendChild(primary);
+      var words = buildWords(line);
+      primary.appendChild(words.fragment);
+      body.appendChild(primary);
+
       if (settings.translate && line.translatedLyric) {
         var translation = document.createElement("p");
         translation.className = "translation";
         translation.textContent = line.translatedLyric;
-        row.appendChild(translation);
+        body.appendChild(translation);
       }
       if (line.romanLyric) {
         var roman = document.createElement("p");
         roman.className = "roman";
         roman.textContent = line.romanLyric;
-        row.appendChild(roman);
+        body.appendChild(roman);
       }
+
+      row.appendChild(no);
+      row.appendChild(body);
       rows.push(row);
+      for (var w = 0; w < words.entries.length; w += 1) {
+        wordCache.push({
+          line: i,
+          element: words.entries[w].element,
+          rt: words.entries[w].rt,
+        });
+      }
       fragment.appendChild(row);
     }
     lyricsEl.appendChild(fragment);
     applySettings();
-    followActive(true);
+    requestAnimationFrame(function () {
+      followActive(true);
+      updateActive();
+    });
   }
 
   function applySettings() {
     var settings = current.settings;
     if (!settings) return;
     var root = document.documentElement.style;
-    root.setProperty("--line-size", settings.lineSize + "px");
+    root.setProperty("--lyric-size", settings.lineSize + "px");
     root.setProperty("--translation-size", settings.translationSize + "px");
     root.setProperty("--line-spacing", settings.lineSpacing + "px");
     root.setProperty("--line-weight", String(settings.fontWeight));
     root.setProperty("--line-weight-active", String(Math.min(900, settings.fontWeight + 200)));
-    document.body.style.fontFamily = settings.fontFamilies && settings.fontFamilies.length
+    root.setProperty("--line-weight-bg", String(Math.max(300, settings.fontWeight - 100)));
+    root.setProperty("--line-weight-ruby", String(Math.max(300, settings.fontWeight - 200)));
+    lyricsEl.style.fontFamily = settings.fontFamilies && settings.fontFamilies.length
       ? settings.fontFamilies.map(function (name) { return JSON.stringify(name); }).join(", ")
       : "";
   }
 
+  /* ---------------------------------------------------------------- *
+   * Playback
+   * ---------------------------------------------------------------- */
+
   function renderPlayback() {
     var progress = current.progress;
     if (!progress) return;
-    var duration = progress.duration || 0;
+    var duration = Math.max(0, progress.duration || 0);
     var position = positionMs() / 1000;
     var percent = duration > 0 ? clamp(position / duration * 100, 0, 100) : 0;
+
     if (!seekDragging) {
       seek.value = String(percent);
       seek.style.setProperty("--fill", percent + "%");
     }
-    seek.style.setProperty("--buffered", clamp(progress.bufferedProgress || 0, 0, 100) + "%");
-    elapsed.textContent = formatClock(position);
-    total.textContent = formatClock(duration);
-    play.textContent = progress.isPlaying ? "❚❚" : "▶";
-    play.title = progress.isPlaying ? "暂停" : "播放";
-    play.setAttribute("aria-label", play.title);
-    shuffle.classList.toggle("on", !!progress.shuffle || !!progress.orderLocked);
-    repeat.classList.toggle("on", progress.repeat !== "off");
-    repeat.title = progress.repeat === "one" ? "单曲循环" : progress.repeat === "all" ? "列表循环" : "循环关闭";
+    var buffered = clamp(progress.bufferedProgress || 0, 0, 100);
+    seek.style.setProperty("--buffered", buffered + "%");
+    stage.style.setProperty("--mobile-progress", percent + "%");
+
+    var shown = seekDragging && seekPreview !== null ? seekPreview : position;
+    var clock = formatClock(shown);
+    if (clock !== lastClock) {
+      lastClock = clock;
+      elapsed.textContent = clock;
+    }
+    var totalText = showRemaining ? "-" + formatClock(Math.max(0, duration - shown)) : formatClock(duration);
+    if (totalText !== lastTotal) {
+      lastTotal = totalText;
+      total.textContent = totalText;
+    }
+    total.title = showRemaining ? "显示总时长" : "显示剩余时间";
+    total.setAttribute("aria-label", total.title);
+    seek.setAttribute("aria-valuetext", clock + " / " + formatClock(duration));
+
+    if (progress.isPlaying !== lastPlaying) {
+      lastPlaying = progress.isPlaying;
+      play.innerHTML = progress.isPlaying ? ICONS.pause : ICONS.play;
+      play.title = progress.isPlaying ? "暂停" : "播放";
+      play.setAttribute("aria-label", play.title);
+      stage.dataset.playing = progress.isPlaying ? "true" : "false";
+      nowLabel.textContent = progress.isPlaying ? "NOW PLAYING" : "PAUSED";
+      stateLabel.textContent = progress.isPlaying ? "PLAYING" : "PAUSED";
+    }
+
+    var rate = formatRate(progress.outputRate);
+    if (rate !== lastRate) {
+      lastRate = rate;
+      rateEl.textContent = rate;
+    }
+
+    var shuffleOn = !!progress.shuffle || !!progress.orderLocked;
+    if (shuffleOn !== lastShuffle) {
+      lastShuffle = shuffleOn;
+      shuffle.classList.toggle("on", shuffleOn);
+      shuffle.setAttribute("aria-pressed", shuffleOn ? "true" : "false");
+      shuffle.title = progress.orderLocked ? "顺序已锁定" : progress.shuffle ? "随机播放：开" : "随机播放：关";
+    }
+
+    if (progress.repeat !== lastRepeat) {
+      lastRepeat = progress.repeat;
+      var repeatOn = progress.repeat !== "off";
+      repeat.classList.toggle("on", repeatOn);
+      repeat.innerHTML = progress.repeat === "one" ? ICONS.repeatOne : ICONS.repeat;
+      repeat.title = progress.repeat === "one" ? "单曲循环" : progress.repeat === "all" ? "列表循环" : "循环关闭";
+      repeat.setAttribute("aria-label", repeat.title);
+      repeat.setAttribute("aria-pressed", repeatOn ? "true" : "false");
+    }
+
     updateActive();
   }
 
@@ -641,8 +1613,7 @@
     var progress = current.progress;
     var active = progress ? progress.activeIndex : -1;
     for (var i = 0; i < rows.length; i += 1) {
-      var on = isActive(i);
-      rows[i].classList.toggle("active", on);
+      rows[i].classList.toggle("active", isActive(i));
     }
     if (active !== lastActive) {
       lastActive = active;
@@ -654,7 +1625,9 @@
   function lineProgress(line, position) {
     var start = Number(line.startTime);
     var end = Number(line.endTime);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return position >= start ? 1 : 0;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+      return position >= start ? 1 : 0;
+    }
     return clamp((position - start) / (end - start), 0, 1);
   }
 
@@ -686,19 +1659,35 @@
     var progress = current.progress;
     var index = progress ? progress.activeIndex : -1;
     if (index < 0 || !rows[index]) return;
+    if (!force && performance.now() < manualUntil) return;
     var container = lyricsEl;
     var row = rows[index];
-    var target = row.offsetTop - container.clientHeight * 0.35;
-    if (force || !container.dataset.follow) {
-      container.dataset.follow = "1";
+    var target = row.offsetTop - container.clientHeight * 0.38;
+    var max = Math.max(0, container.scrollHeight - container.clientHeight);
+    target = clamp(target, 0, max);
+    if (force) {
       container.scrollTop = target;
       return;
     }
-    if (Math.abs(container.scrollTop - target) > container.clientHeight * 1.5) {
+    if (Math.abs(container.scrollTop - target) > container.clientHeight * 0.9) {
       container.scrollTop = target;
     } else {
-      container.scrollTo({ top: target, behavior: "smooth" });
+      container.scrollTo({ top: target, behavior: reducedMotion ? "auto" : "smooth" });
     }
+  }
+
+  /* ---------------------------------------------------------------- *
+   * Input
+   * ---------------------------------------------------------------- */
+
+  function commitSeek() {
+    if (!pendingSeek) return;
+    pendingSeek = false;
+    var value = Number(seek.value);
+    seekDragging = false;
+    seekPreview = null;
+    if (Number.isFinite(value)) window.welkin.command("seek-progress", value);
+    bumpControls();
   }
 
   seek.addEventListener("pointerdown", function () {
@@ -713,17 +1702,16 @@
     seek.style.setProperty("--fill", seek.value + "%");
     elapsed.textContent = formatClock(seekPreview);
   });
-  function commitSeek() {
-    if (!pendingSeek) return;
-    pendingSeek = false;
-    var value = Number(seek.value);
-    seekDragging = false;
-    seekPreview = null;
-    window.welkin.command("seek-progress", value);
-  }
   seek.addEventListener("change", commitSeek);
   seek.addEventListener("pointerup", commitSeek);
+  seek.addEventListener("pointercancel", commitSeek);
   seek.addEventListener("lostpointercapture", commitSeek);
+
+  total.addEventListener("click", function () {
+    showRemaining = !showRemaining;
+    renderPlayback();
+    bumpControls();
+  });
 
   play.addEventListener("click", function () { window.welkin.command("toggle"); });
   previous.addEventListener("click", function () { window.welkin.command("previous"); });
@@ -732,23 +1720,90 @@
   repeat.addEventListener("click", function () { window.welkin.command("repeat"); });
   close.addEventListener("click", function () { window.welkin.close(); });
 
+  lyricsEl.addEventListener("click", function (event) {
+    var row = event.target && event.target.closest ? event.target.closest(".line") : null;
+    if (!row || !lyricsEl.contains(row)) return;
+    var selection = window.getSelection ? window.getSelection().toString() : "";
+    if (selection.length) return;
+    var start = Number(row.dataset.start);
+    var duration = current.progress ? current.progress.duration : 0;
+    if (!Number.isFinite(start) || !duration) return;
+    manualUntil = 0;
+    window.welkin.command("seek-progress", clamp(start / 1000 / duration * 100, 0, 100));
+    bumpControls();
+  });
+
   lyricsEl.addEventListener("wheel", function () {
-    delete lyricsEl.dataset.follow;
+    manualUntil = performance.now() + 3200;
     bumpControls();
   }, { passive: true });
+  lyricsEl.addEventListener("touchstart", function () {
+    manualUntil = performance.now() + 3200;
+  }, { passive: true });
 
-  document.addEventListener("pointermove", bumpControls);
-  document.addEventListener("pointerdown", bumpControls);
+  document.addEventListener("pointermove", bumpControls, { passive: true });
+  document.addEventListener("pointerdown", bumpControls, { passive: true });
+
+  function seekBy(delta) {
+    if (!current.progress || !current.progress.duration) return;
+    var next = clamp(positionMs() / 1000 + delta, 0, current.progress.duration);
+    window.welkin.command("seek", next);
+    bumpControls();
+  }
+
+  document.addEventListener("keydown", function (event) {
+    if (event.defaultPrevented) return;
+    var target = event.target;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" ||
+        target.tagName === "BUTTON" || target.isContentEditable)) return;
+
+    if (event.code === "Space") {
+      event.preventDefault();
+      window.welkin.command("toggle");
+      bumpControls();
+      return;
+    }
+    if (event.key === "ArrowRight") { event.preventDefault(); seekBy(5); return; }
+    if (event.key === "ArrowLeft") { event.preventDefault(); seekBy(-5); return; }
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      if (!current.progress) return;
+      event.preventDefault();
+      var delta = event.key === "ArrowUp" ? 5 : -5;
+      window.welkin.command("volume", clamp((current.progress.volume || 0) + delta, 0, 100));
+      bumpControls();
+      return;
+    }
+    if (event.key === "m" || event.key === "M") {
+      window.welkin.command("mute");
+      bumpControls();
+    }
+  });
+
+  /* ---------------------------------------------------------------- *
+   * State
+   * ---------------------------------------------------------------- */
 
   function loop() {
-    raf = requestAnimationFrame(loop);
+    requestAnimationFrame(loop);
     if (!current.progress) return;
     var position = positionMs();
     if (!seekDragging) {
       var duration = current.progress.duration || 0;
       var percent = duration > 0 ? clamp(position / 1000 / duration * 100, 0, 100) : 0;
       seek.style.setProperty("--fill", percent + "%");
-      elapsed.textContent = formatClock(position / 1000);
+      stage.style.setProperty("--mobile-progress", percent + "%");
+      var clock = formatClock(position / 1000);
+      if (clock !== lastClock) {
+        lastClock = clock;
+        elapsed.textContent = clock;
+      }
+      if (showRemaining) {
+        var totalText = "-" + formatClock(Math.max(0, duration - position / 1000));
+        if (totalText !== lastTotal) {
+          lastTotal = totalText;
+          total.textContent = totalText;
+        }
+      }
     }
     updateWords(position);
   }
@@ -764,20 +1819,17 @@
     }
     if (message.type === "progress" || message.type === "init" || message.type === "state") {
       current.progress = state.progress;
-      if (state.progress) {
-        anchorAt = performance.now();
-        anchorPosition = state.progress.position;
-      }
+      if (state.progress) anchorAt = performance.now();
       renderPlayback();
     }
     if (message.type === "settings" || message.type === "init" || message.type === "state") {
       var previousSettings = current.settings;
       current.settings = state.settings;
       applySettings();
-      if (previousSettings && (
+      if (rows.length && (!previousSettings || (
         previousSettings.translate !== (state.settings && state.settings.translate) ||
         previousSettings.ruby !== (state.settings && state.settings.ruby)
-      )) renderLyrics();
+      ))) renderLyrics();
     }
   });
 
