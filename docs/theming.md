@@ -12,6 +12,8 @@
 | `src/style.css` | 令牌定义、浅色 / 暗色配色、Tailwind 映射 |
 | `src/lib/theme.ts` | 主题模型、令牌白名单、清单解析与校验、应用到文档 |
 | `src/lib/themePack.ts` | 从 `.json` / `.zip` 读取主题包 |
+| `src/lib/themeDev.ts` | 开发模式下的主题包热重载：扫描、轮询与状态 |
+| `vite.config.ts` | 开发服务器提供的主题目录扫描与热重载端点 |
 | `src/stores/theme.ts` | 当前模式、强调色、已安装主题包与持久化 |
 | `src/views/ThemesView.vue` | 主题管理页面 |
 | `src/App.vue` | 主题管理页路由、返回逻辑与全局挂载 |
@@ -56,10 +58,9 @@ Welkin 的主题系统遵循以下原则：
 
 点击 **安装主题包**，选择一个 `.json` 或 `.zip` 文件。安装前会弹出确认框，展示：
 
-- 主题名称
-- 作者
-- 版本
-- 主页（如果有）
+- 主题名称、作者、版本与类别
+- 描述与主页（如果有）
+- 主题色变体数量
 - 是否包含自定义 CSS
 - 安全警告
 
@@ -104,7 +105,7 @@ interface ThemeAppearance {
 | `html[data-accent]` | `data-accent="cyan"` | 当前内置强调色；主题包变体会以内联 `--accent` 覆盖显示值 |
 | `html[data-theme]` | `data-theme="midnight-ink"` | 当前主题包 id；内置主题时移除 |
 
-主题包的自定义 CSS 可以用 `html[data-theme="你的-id"]` 限定作用范围，避免影响其他主题。
+主题包的自定义 CSS 可以用 `html[data-theme="你的-id"]` 限定作用范围，避免影响其他主题。开发模式热重载的预览也会写入 `data-theme`，但不会改动已安装列表，停止预览后会恢复原来的主题选择。
 
 ---
 
@@ -235,7 +236,7 @@ interface ThemeAppearance {
 | `bg-accent` / `text-accent` / `text-accent-fg` | 强调色 |
 | `text-success` / `text-warning` / `text-danger` / `text-info` | 状态色 |
 | `bg-scrim` | 模态遮罩 |
-| `bg-media` / `text-media` / `bg-media-shadow` | 媒体令牌 |
+| `text-media` / `bg-media-shadow` | 媒体前景色 / 媒体阴影（`@theme` 只映射了 `--media-fg` 与 `--media-shadow`，其余媒体令牌用 `var()`） |
 
 ### 4.7 使用规范
 
@@ -356,7 +357,8 @@ my-theme.zip
 - 只提供 `dark` 的主题包：启用时会自动切换到暗色模式。
 - 只提供 `light` 的主题包：启用时会自动切换到浅色模式。
 - 两者都提供：保持用户当前模式。
-- 如果用户在启用后手动切换到主题包不支持的模式，会回退使用另一个可用变体的令牌，界面不会崩溃。
+- 设置页、主题管理页与首次设置向导会禁用主题包不支持的模式按钮。
+- 如果当前模式不被支持（例如启动恢复或开发热重载时清单发生变化），会回退使用另一个可用变体的令牌，界面不会崩溃。
 
 ### 5.5 令牌值
 
@@ -382,7 +384,7 @@ my-theme.zip
 | `swatch` / `foreground` | 必填，非空，最长 64 |
 | 主题色变体 | 可覆盖语义令牌与 `accent` / `accent-fg`；每个变体不能为空 |
 | `defaultAccent` | 必须匹配已声明的主题色 id |
-| CSS | 字符串，最大 256 KiB |
+| CSS | 清单内的 `css` 字段最大 256 KiB；`theme.css` 只受单文件 8 MiB 限制，两者拼接后不额外校验长度 |
 | 单个文件大小 | 最大 8 MiB |
 | ZIP 压缩方式 | 仅 store（0）与 deflate（8）；不支持 zip64 |
 
@@ -477,9 +479,10 @@ html[data-theme="midnight-ink"] .amll-page {
 2. 创建 `theme.json`，填写 `id`、`name`、`category` 与 `variants`。
 3. 如果需要自己的主题色，在 `accents` 中声明变体，并用 `defaultAccent` 指定默认项。
 4. 如果需要额外样式，创建 `theme.css`，并尽量用 `html[data-theme="你的-id"]` 限定作用范围。
-5. 将两个文件打包为 `midnight-ink.zip`，或直接使用 `theme.json`。
-6. 打开 **设置 → 外观 → 管理主题 → 安装主题包**，选择文件并确认安全提示。
-7. 在浅色和暗色模式下分别检查每个主题色变体、文字对比度、按钮、菜单、播放页与设置页。
+5. 在开发模式下使用热重载边改边看（见 5.9），无需反复打包和安装。
+6. 确认无误后，将两个文件打包为 `midnight-ink.zip`，或直接使用 `theme.json`。
+7. 打开 **设置 → 外观 → 管理主题 → 安装主题包**，选择文件并确认安全提示。
+8. 在浅色和暗色模式下分别检查每个主题色变体、文字对比度、按钮、菜单、播放页与设置页。
 
 > 如果给专辑封面加圆角，不要只给 `img` 写 `border-radius`。封面父容器通常带有纯色占位背景，只圆图片会让四角露出底色。应同时圆角父容器，并让图片继承它，例如：
 >
@@ -495,6 +498,27 @@ html[data-theme="midnight-ink"] .amll-page {
 > ```
 
 可参考完整示例：[`example/themes/apple-music/`](../example/themes/apple-music/)。打包脚本见 [`example/themes/package.py`](../example/themes/package.py)。
+
+### 5.9 开发模式热重载
+
+开发构建（`pnpm dev` 或 `pnpm tauri dev`）会在 **主题管理页** 显示 **开发热重载** 面板。它直接读取未打包的主题目录，保存 `theme.json` 或 `theme.css` 后自动重新校验并应用，不需要重新打包或安装。
+
+工作方式：
+
+1. 默认扫描仓库中的 `example/themes/`，每个包含 `theme.json` 的子目录都会出现在下拉列表中。
+2. 需要开发仓库外的主题时，通过 `WELKIN_THEME_DEV_DIRS` 追加目录；多个目录用系统路径分隔符分隔（Linux / macOS 为 `:`，Windows 为 `;`）：
+
+   ```bash
+   WELKIN_THEME_DEV_DIRS="$HOME/themes" pnpm tauri dev
+   ```
+
+3. 选择主题并点击 **开始热重载**。应用会轮询选中的文件（约 700 ms），发生修改后立即重新应用。
+4. 预览期间可以正常切换浅色 / 暗色与主题色；预览包不会写入已安装列表，停止后恢复进入预览前的主题。
+5. 如果保存到一半导致 JSON / 清单校验失败，面板会显示错误并保留上一次有效的预览；修正文件后自动恢复。
+
+实现上，`vite.config.ts` 的 `themeDevPlugin` 只存在于开发服务器，提供只读的目录扫描与文件读取端点；生产构建不会启用，也不会读取本地主题目录。热重载状态保存在 `welkin-theme-dev`（仅记录当前监听的目录），重启开发服务器后会自动恢复上一次的监听。
+
+> 热重载只适用于开发模式。发布给用户的主题仍然必须打包为 `.json` / `.zip` 并通过安装流程写入。
 
 ---
 
@@ -561,6 +585,7 @@ html[data-theme="midnight-ink"] .amll-page {
 - 主题包声明了 `accents` 时，主题色选择器切换为该包的变体；未声明时继续使用内置六色。
 - 激活内置主题不会删除已安装的主题包，只是不再应用它们。
 - 切换主题色不会取消当前主题包；主题包声明的选择按主题分别保存。
+- 开发模式热重载的预览优先级高于已安装主题，但它只存在于当前开发会话，不会进入已安装列表。
 
 ### 7.4 删除
 
@@ -575,6 +600,7 @@ html[data-theme="midnight-ink"] .amll-page {
 1. `index.html` 的预启动脚本先读取 `welkin-theme` / `welkin-accent`，并尝试应用当前主题包的令牌与已保存的主题色变体，尽量让首屏直接使用正确配色。
 2. Pinia 主题 store 读取 `welkin-theme-pack` 与 `welkin-theme-packs`，重新校验已安装清单。
 3. 如果当前主题包仍然存在，则应用其令牌、主题色变体与 CSS；否则回退到内置主题并修正存储值。
+4. 开发构建若存在 `welkin-theme-dev`，会恢复热重载监听，并以磁盘上的最新内容覆盖预览；该预览不写入已安装列表。
 
 > 预启动脚本只做最小化解析；清单损坏或校验失败时，store 会修正状态。若主题包携带自定义 CSS，首屏可能短暂缺少这些样式，随后补齐。
 
@@ -589,6 +615,7 @@ html[data-theme="midnight-ink"] .amll-page {
 | `welkin-theme-pack` | 当前主题包 id 或 `"default"` | 新增 |
 | `welkin-theme-packs` | 已安装主题包清单数组的 JSON | 新增 |
 | `welkin-theme-pack-accents` | 每个主题包上次选择的主题色 id，JSON 对象 | 新增 |
+| `welkin-theme-dev` | 开发模式热重载当前监听的目录 key | 仅开发模式写入，生产构建不读取 |
 
 说明：
 
@@ -697,8 +724,11 @@ theme.mode;            // "light" | "dark"
 theme.accent;          // 内置强调色
 theme.packs;           // ThemeManifest[]
 theme.activeId;        // 当前主题包 id 或 "default"
-theme.activePack;      // 当前主题包或 null
+theme.activePack;      // 当前安装的主题包或 null
+theme.appliedPack;     // 实际生效的主题包（开发预览优先）
 theme.isDefaultActive; // 是否使用内置主题
+theme.devPack;         // 开发热重载预览的清单或 null
+theme.devActive;       // 是否正在预览开发主题
 
 theme.selectedPackAccent; // 当前主题包选中的变体或 null
 theme.accentOptions;      // 当前应展示的主题色选项（内置或主题包声明）
@@ -710,10 +740,39 @@ theme.installPack(manifest, activate?); // 安装 / 覆盖
 theme.uninstallPack(id);                // 删除
 theme.activatePack(id);                 // 激活
 theme.useDefaultTheme();                // 回到内置主题
+theme.applyDevPack(manifest);           // 应用开发预览（不写入已安装列表）
+theme.clearDevPack();                   // 结束开发预览并恢复已安装主题
 theme.apply();                          // 手动重新应用
 ```
 
-### 9.5 新增一个主题令牌
+### 9.5 `src/lib/themeDev.ts`
+
+```ts
+const themeDevAvailable: boolean; // import.meta.env.DEV
+
+interface ThemeDevPack {
+  key: string;   // 中间件使用的目录 key
+  id: string;    // 清单 id（清单无效时为空）
+  name: string;  // 清单名称或目录名
+  dir: string;   // 仓库相对目录，用于界面展示
+  mtime: number;
+}
+
+const themeDev: ThemeDevState; // { packs, key, status, error, updatedAt }
+
+function refreshThemeDevPacks(): Promise<ThemeDevPack[]>;
+function startThemeDev(key: string): Promise<void>;
+function stopThemeDev(): void;
+function resumeThemeDev(): Promise<void>;
+```
+
+- `refreshThemeDevPacks()` 请求开发中间件的目录列表。
+- `startThemeDev()` 每 700 ms 读取一次选中目录的 `theme.json` / `theme.css`，变化时调用 `theme.applyDevPack()`。
+- 清单校验失败时保留上一次有效预览，并在面板中显示错误。
+- `stopThemeDev()` 清除 `welkin-theme-dev` 并恢复到进入预览前的主题。
+- `resumeThemeDev()` 只在开发构建的启动阶段调用。
+
+### 9.6 新增一个主题令牌
 
 如果现有令牌无法表达新的语义：
 
@@ -725,7 +784,7 @@ theme.apply();                          // 手动重新应用
 
 > 注意：组件令牌与媒体令牌故意不加入 `THEME_TOKEN_NAMES`，以免主题包破坏组件一致性。
 
-### 9.6 新增一个内置强调色
+### 9.7 新增一个内置强调色
 
 1. 在 `src/lib/theme.ts` 的 `Accent` 类型与 `accents` 数组中加入 id、色值、前景色、i18n key。
 2. 在 `src/style.css` 中加入 `html[data-accent="your-id"] { ... }`。
@@ -775,6 +834,13 @@ theme.apply();                          // 手动重新应用
 - `localStorage` 可能因隐私模式、存储配额或手动清理而不可用。
 - 主题包越大，越容易触及配额；可删除不用的主题包后重新安装。
 
+### 开发热重载没有出现
+
+- **开发热重载** 面板只在 `pnpm dev` / `pnpm tauri dev` 下显示，生产安装包不会出现。
+- 默认扫描 `example/themes/`；仓库外的目录需要写入 `WELKIN_THEME_DEV_DIRS`，并重启开发服务器。
+- 目录必须直接包含 `theme.json`；只读取每个根目录及其一层子目录。
+- 如果面板显示读取失败，先修正 JSON；上一次有效的预览会保留在屏幕上。
+
 ### 首屏样式与自定义 CSS
 
 `index.html` 的预启动脚本会尽量提前应用当前主题包的令牌与主题色变体，减少首屏闪烁；但主题包携带的 **自定义 CSS** 会在 Vue 启动后注入，因此复杂样式仍可能晚一帧出现。如果首屏完全使用了内置配色，请检查 `localStorage` 中的主题包清单是否损坏或已被清理。
@@ -812,10 +878,10 @@ theme.apply();                          // 手动重新应用
 - 作者信息与安全警告
 - 主题包 CSS 注入与清理
 - 本地持久化与损坏数据容错
+- 开发模式主题包热重载（开发服务器只读扫描本地目录）
 
 尚未实现：
 
-- 主题包开发模式热重载
 - 主题包市场或在线安装
 - ZIP64 / 其他压缩算法
 - 主题包预览图 / 截图字段

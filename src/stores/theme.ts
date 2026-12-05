@@ -84,14 +84,23 @@ export const useThemeStore = defineStore("theme", () => {
   const packs = ref<ThemeManifest[]>(loadPacks());
   const activeId = ref(readStoredThemeId());
   const accentChoices = ref<Record<string, string>>(loadAccentChoices());
+  /** A pack loaded from disk by the dev-only hot-reload watcher, if any. */
+  const devPack = ref<ThemeManifest | null>(null);
+  const devActive = ref(false);
 
   const activePack = computed(() => {
     if (activeId.value === DEFAULT_THEME_ID) return null;
     return packs.value.find((pack) => pack.id === activeId.value) ?? null;
   });
 
-  /** The pack actually applied to the document (falls back to the built-in palette). */
-  const appliedPack = computed(() => activePack.value);
+  /**
+   * The pack actually applied to the document. A hot-reloaded dev pack takes
+   * precedence without ever replacing the installed pack that will be restored
+   * when the watcher stops.
+   */
+  const appliedPack = computed(() =>
+    devActive.value && devPack.value ? devPack.value : activePack.value,
+  );
 
   const isDefaultActive = computed(() => appliedPack.value === null);
 
@@ -137,12 +146,29 @@ export const useThemeStore = defineStore("theme", () => {
     try {
       localStorage.setItem(THEME_MODE_STORAGE_KEY, mode.value);
       localStorage.setItem(ACCENT_STORAGE_KEY, accent.value);
-      localStorage.setItem(THEME_PACK_STORAGE_KEY, appliedPack.value?.id ?? DEFAULT_THEME_ID);
+      // Persist the installed selection, never the transient dev preview.
+      localStorage.setItem(THEME_PACK_STORAGE_KEY, activePack.value?.id ?? DEFAULT_THEME_ID);
       localStorage.setItem(THEME_PACKS_STORAGE_KEY, JSON.stringify(packs.value));
       localStorage.setItem(THEME_PACK_ACCENTS_STORAGE_KEY, JSON.stringify(accentChoices.value));
     } catch {
       // Storage can be unavailable in private browsing; the session still works.
     }
+  }
+
+  /** Apply an unpacked pack from the dev watcher without installing it. */
+  function applyDevPack(manifest: ThemeManifest) {
+    devPack.value = manifest;
+    devActive.value = true;
+    // Keep the preview renderable if the edited manifest drops the current mode.
+    if (!themeSupportsMode(manifest, mode.value)) {
+      mode.value = manifest.variants.light ? "light" : "dark";
+    }
+  }
+
+  /** Stop previewing the dev pack and restore the installed selection. */
+  function clearDevPack() {
+    devPack.value = null;
+    devActive.value = false;
   }
 
   /** Choose an accent from the pack's declared variants, or a built-in one. */
@@ -180,11 +206,14 @@ export const useThemeStore = defineStore("theme", () => {
       delete next[id];
       accentChoices.value = next;
     }
+    if (devPack.value?.id === id) clearDevPack();
     if (activeId.value === id) activeId.value = DEFAULT_THEME_ID;
   }
 
   /** Activate a pack, forcing the mode it can actually render. */
   function activatePack(id: string) {
+    // Applying any installed theme ends a dev preview.
+    clearDevPack();
     if (id === DEFAULT_THEME_ID) {
       activeId.value = DEFAULT_THEME_ID;
       return;
@@ -199,6 +228,7 @@ export const useThemeStore = defineStore("theme", () => {
 
   /** Switch back to the built-in palette without uninstalling anything. */
   function useDefaultTheme() {
+    clearDevPack();
     activeId.value = DEFAULT_THEME_ID;
   }
 
@@ -226,6 +256,8 @@ export const useThemeStore = defineStore("theme", () => {
     uninstallPack,
     activatePack,
     useDefaultTheme,
+    applyDevPack,
+    clearDevPack,
     apply,
   };
 });
