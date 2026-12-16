@@ -2251,10 +2251,6 @@ mod events {
                 .take()
             {
                 let _ = app.emit("audio:error", failure);
-                if let Some(context) = app.try_state::<crate::playback::context::PlaybackContext>()
-                {
-                    context.preview(None);
-                }
             }
 
             let generation = shared.generation.load(Ordering::Relaxed);

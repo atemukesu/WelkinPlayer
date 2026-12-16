@@ -29,6 +29,7 @@ import * as equalizer from "../lib/equalizer";
 import LayeredSelect from "./LayeredSelect.vue";
 import RealtimeWaveform from "./RealtimeWaveform.vue";
 import TransitionInline from "./TransitionInline.vue";
+import TransitionCues from "./TransitionCues.vue";
 import { useTransitionIndicator } from "../composables/useTransitionIndicator";
 
 defineProps<{ waveform?: boolean }>();
@@ -136,6 +137,7 @@ function endSeek() {
 
 <template>
   <footer class="relative border-t border-line bg-surface">
+    <TransitionCues class="top-[1.5px]" />
     <input
       :value="sliderValue"
       :style="{ '--fill': percent(sliderValue), '--buffered': percent(player.bufferedProgress) }"

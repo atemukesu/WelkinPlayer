@@ -180,11 +180,7 @@ function dismissSplash() {
 // Reveal the app and fade the splash out once bootstrap() has finished hydrating.
 watch(booted, (ready) => { if (ready) dismissSplash(); });
 
-// Keep auditions out of play counts and the persisted resume point.
-const listeningKey = computed<string | undefined>(previous =>
-  player.previewing ? previous : trackKey(player.currentTrack) ?? undefined,
-);
-watch(listeningKey, (key) => { if (booted.value && key && player.isPlaying) profile.recordPlay(key); });
+watch(() => trackKey(player.currentTrack), (key) => { if (booted.value && key && player.isPlaying) profile.recordPlay(key); });
 
 // The playing track's metadata is wanted immediately, regardless of visibility.
 // Rust-created placeholders all use id=-1, so use the stable source/path key
@@ -245,7 +241,7 @@ function findTrackByKey(key: string): Track | undefined {
 // as a low-frequency safety net while audio keeps playing.
 function savePlaybackPosition(force = false) {
   const key = trackKey(player.currentTrack);
-  if (player.previewing || !booted.value || restoringPlayback || !key) return;
+  if (!booted.value || restoringPlayback || !key) return;
   lastPositionSavedAt = Date.now();
   playback.record(key, player.position);
   if (force) void playback.flush();
@@ -253,8 +249,8 @@ function savePlaybackPosition(force = false) {
 function savePlaybackPositionOnLeave() { savePlaybackPosition(true); void flushReadings(); }
 function onVisibilityChange() { if (document.visibilityState === "hidden") savePlaybackPosition(true); }
 
-watch(listeningKey, (key) => {
-  if (player.previewing || !booted.value || restoringPlayback || !key) return;
+watch(() => trackKey(player.currentTrack), (key) => {
+  if (!booted.value || restoringPlayback || !key) return;
   lastPositionSavedAt = Date.now();
   playback.record(key, 0);
   // A track change invalidates a restore playhead that belongs to the previous
@@ -270,7 +266,6 @@ watch(() => player.position, (position, previous) => {
   savePlaybackPosition();
 });
 watch(() => player.isPlaying, (playing) => {
-  if (player.previewing) return;
   if (playing) {
     // The user took over before a slow cloud reply landed: keep their state and
     // make sure a later reply cannot override it.
@@ -285,7 +280,7 @@ watch(() => player.isPlaying, (playing) => {
 // Persist the play queue whenever its contents or current position change, so
 // the playlist a track was started from survives the next launch.
 watch([() => player.queue, () => player.queueIndex], () => {
-  if (player.previewing || !booted.value || restoringPlayback || player.queue.length === 0) return;
+  if (!booted.value || restoringPlayback || player.queue.length === 0) return;
   playback.recordQueue(player.queueKeys(), player.queueIndex, player.playlistId, player.beforeSort);
 });
 

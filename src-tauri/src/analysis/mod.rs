@@ -48,7 +48,7 @@ pub const WINDOW_SECS: f32 = 60.0;
 /// Bump when the planning model changes. Stored per-track features are kept
 /// across this version and only the transitions are recomputed; bump
 /// [`SCHEMA_VERSION`] instead when the extracted features change.
-pub const ALGORITHM_VERSION: u32 = 13;
+pub const ALGORITHM_VERSION: u32 = 15;
 /// On-disk document schema (also invalidates cached per-track features when the
 /// feature set or DSP pipeline changes).
 pub const SCHEMA_VERSION: u32 = 3;
@@ -2736,8 +2736,74 @@ fn reliable_grid(track: &TrackAnalysis, edge: &EdgeFeatures, grid: Option<BeatGr
     track.status == "ok" && edge.beats.len() >= 8 && grid.is_some_and(|g| g.confidence >= 0.7)
 }
 
-/// Only DJ mode may omit music. Treat even very quiet audio as meaningful:
-/// never infer silence from relative energy or the start of a breakdown.
+/// Finish the overlap while the outgoing music is still audible. Use the
+/// last sustained phrase, not the first dip (a break may precede a reprise).
+fn audible_handoff(track: &TrackAnalysis) -> f32 {
+    let edge = &track.tail;
+    let step = edge.loudness_curve_resolution_seconds;
+    let covers_end = |count: usize, dt: f32| {
+        dt > 0.0
+            && dt.is_finite()
+            && (track.tail_offset + count as f32 * dt - track.duration).abs() <= dt + 0.5
+    };
+    let loud = covers_end(edge.loudness_curve_db.len(), step);
+    if !loud && !covers_end(edge.energy_curve.len(), ENERGY_RESOLUTION_SECS) {
+        return track.duration;
+    }
+    let end = if loud {
+        musical_end(track)
+    } else {
+        edge.energy_curve
+            .iter()
+            .rposition(|v| *v > SILENCE_ENERGY)
+            .map(|i| track.tail_offset + (i + 1) as f32 * ENERGY_RESOLUTION_SECS)
+            .filter(|t| *t >= track.duration * 0.6)
+            .unwrap_or(track.duration)
+            .min(track.duration)
+    };
+    let floor = (end - 24.0)
+        .max(track.tail_offset)
+        .max(track.duration * 0.6);
+    if end - floor < 6.0 {
+        return end;
+    }
+    // Half-second blocks, with a two-second reference so one isolated hit
+    // cannot make a whole outro look quiet.
+    let levels: Vec<f32> = (0..((end - floor) * 2.0) as usize)
+        .map(|i| {
+            let offset = end - (i + 1) as f32 * 0.5 - track.tail_offset;
+            if loud {
+                edge.loudness_between(offset, 0.5).unwrap_or(SILENCE_DB)
+            } else {
+                20.0 * edge
+                    .energy_between(offset, 0.5)
+                    .unwrap_or(0.0)
+                    .max(0.0001)
+                    .log10()
+            }
+        })
+        .collect();
+    let reference = levels
+        .windows(4)
+        .map(|w| w.iter().sum::<f32>() / 4.0)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let quiet = levels.iter().take_while(|v| **v < reference - 9.0).count() as f32 * 0.5;
+    if quiet < 2.0 {
+        return end;
+    }
+    // A steady, softer section may be a final verse. A fading lead can
+    // retain its spectral share all the way down, so check the decay itself.
+    let decay = levels[(quiet * 2.0) as usize - 1] - levels[0];
+    if decay < 4.0
+        && presence_spans(edge, track.tail_offset)
+            .last()
+            .is_some_and(|s| s.end >= end - 1.0)
+    {
+        return end;
+    }
+    end - (quiet - 1.0).min(14.0)
+}
+
 fn playback_plan(
     out: &TrackAnalysis,
     input: &TrackAnalysis,
@@ -2746,10 +2812,8 @@ fn playback_plan(
     if !out.plan_ready() || !input.plan_ready() || out.duration.min(input.duration) < 4.0 {
         return None;
     }
-    let a = (mode != MixMode::Natural).then(|| tail_grid(out)).flatten();
-    let b = (mode != MixMode::Natural)
-        .then(|| head_grid(input))
-        .flatten();
+    let a = tail_grid(out);
+    let b = head_grid(input);
     let stable = reliable_grid(out, &out.tail, a)
         && reliable_grid(input, &input.head, b)
         && out.duration.min(input.duration) >= MIN_TRACK_SECS;
@@ -2771,64 +2835,121 @@ fn playback_plan(
             return Some(plan);
         }
     }
-    let mut ratio = 1.0;
-    let tail_level = out
-        .tail
-        .energy_between(out.duration - out.tail_offset - 3.0, 3.0);
-    let head_level = input.head.energy_between(0.0, 3.0);
-    let length: f32 = match (tail_level, head_level) {
-        (Some(a), Some(b)) if a > 0.5 && b > 0.5 => 2.0,
-        (Some(a), Some(b)) if a < 0.2 && b < 0.2 => 4.0,
-        _ => 3.0,
+    let end = audible_handoff(out);
+    // Compare both timelines at the same audible instant. Even without
+    // stretching we can align the downbeats near the middle of the overlap.
+    let grids = a.zip(b).filter(|_| stable);
+    let matched = grids.map(|(a, b)| b.period / a.period).filter(|r| {
+        mode == MixMode::Smart
+            && (r - 1.0).abs() <= 0.03
+            && keys_are_compatible(&out.key_camelot, &input.key_camelot)
+    });
+    let ratio = matched.unwrap_or(1.0);
+    let technique = if matched.is_some() {
+        "beatMix"
+    } else {
+        "natural"
     };
-    let mut blend = length.min(out.duration.min(input.duration) * 0.2);
-    let mut technique = "natural";
-    if stable && mode == MixMode::Smart {
-        if let (Some(a), Some(b)) = (a, b) {
-            // Align the incoming first downbeat by moving the outgoing cue,
-            // keeping the incoming decoder at sample zero.
-            let r = b.period / a.period;
-            if (r - 1.0).abs() <= 0.03 && keys_are_compatible(&out.key_camelot, &input.key_camelot)
-            {
-                let phase = b.phrase_at_or_after(0.0, BEATS_PER_BAR) / r;
-                let at = a.phrase_at_or_before(out.duration - 4.0 + phase, BEATS_PER_BAR) - phase;
-                let span = out.duration - at;
-                if (3.0..=8.0).contains(&span) && span <= input.duration * 0.3 {
-                    ratio = r;
-                    technique = "beatMix";
-                    blend = span;
+    let first = head.first().map(|s| s.start);
+    let max_entry = (if mode == MixMode::Natural {
+        12.0_f32
+    } else {
+        24.0
+    })
+    .min(input.duration * 0.2)
+    .min(input.head_window())
+    .min(first.map_or(f32::INFINITY, |t| (t - 0.5).max(0.0)));
+    let mut entries: Vec<_> = (0..=(max_entry * 2.0) as usize)
+        .map(|i| i as f32 * 0.5)
+        .collect();
+    if let Some((_, grid)) = grids {
+        entries.extend(grid_lines(&grid, 0.0, max_entry, BEATS_PER_BAR));
+    }
+    let max_span = 8.0_f32.min(end * 0.25).min(input.duration * 0.25);
+    let last = tail.last().map(|s| s.end.min(end));
+    let mut best: Option<(f32, f32, f32)> = None;
+    let head_reference = input.head.mean_energy();
+    for entry in entries {
+        if entry < 0.0 || entry > max_entry {
+            continue;
+        }
+        let mut spans: Vec<_> = (2..=(max_span * 2.0) as usize)
+            .map(|n| n as f32 * 0.5)
+            .collect();
+        if let Some((ga, gb)) = grids {
+            let phase = gb.beats_at(entry).rem_euclid(BEATS_PER_BAR);
+            for bar in grid_lines(
+                &ga,
+                end - max_span - ga.period * BEATS_PER_BAR,
+                end,
+                BEATS_PER_BAR,
+            ) {
+                spans.push(end - (bar + phase * ga.period));
+            }
+        }
+        for span in spans {
+            if span < 1.0 || span > max_span {
+                continue;
+            }
+            let start = end - span;
+            let incoming = span * ratio;
+            let clash = presence_clash(&tail, start, span, &head, entry, incoming, ratio);
+            if clash > 0.5 {
+                continue;
+            }
+            let offset = start - out.tail_offset;
+            let ea = out.tail.energy_between(offset, span).unwrap_or(out.energy);
+            let eb = input
+                .head
+                .energy_between(entry, incoming)
+                .unwrap_or(input.energy);
+            let preferred = if ea.max(eb) > 0.6 { 4.0 } else { 6.0 };
+            let mut cost = (ea - eb).abs() * 0.65
+                + clash * 1.5
+                + (span - preferred).abs() * 0.055
+                + entry * 0.012;
+            // Penalize silent run-ins and compare levels where both are heard.
+            let mid = input
+                .head
+                .energy_between(entry + incoming * 0.25, incoming * 0.5)
+                .unwrap_or(eb);
+            cost += (head_reference * 0.5 - mid).max(0.0) * 1.5;
+            if let (Some(x), Some(y)) = (
+                out.tail.loudness_between(offset, span),
+                input.head.loudness_between(entry, incoming),
+            ) {
+                cost += ((x - y).abs() / 24.0).min(1.0) * 0.45;
+            }
+            // Aim for the first lead just after the outgoing lead clears.
+            if let Some(t) = first {
+                let target = last.unwrap_or(end).max(start + span * 0.8);
+                let gap = start + (t - entry) / ratio - target;
+                cost += gap.abs().min(8.0) * 0.055;
+            }
+            if let Some((ga, gb)) = grids {
+                for f in [0.25, 0.75] {
+                    let delta = ga.beats_at(start + span * f) - gb.beats_at(entry + incoming * f);
+                    cost += (delta - delta.round()).abs() * 0.38
+                        + (delta / BEATS_PER_BAR - (delta / BEATS_PER_BAR).round()).abs() * 0.16;
                 }
+            }
+            if cost.is_finite() && best.is_none_or(|(old, _, _)| cost < old) {
+                best = Some((cost, start, entry));
             }
         }
     }
-    let clash = |span, rate| {
-        presence_clash(
-            &tail,
-            out.duration - span,
-            span,
-            &head,
-            0.0,
-            span * rate,
-            rate,
-        )
-    };
-    if clash(blend, ratio) > 0.1
-        || head.first().is_some_and(|s| s.start < 0.5)
-        || tail.last().is_some_and(|s| s.end >= out.duration - 0.5)
-    {
-        return None;
-    }
-    let start = out.duration - blend;
+    let (score, start, entry) = best?;
+    let blend = end - start;
     let gain = loudness_gain(
         out.tail.loudness_between(start - out.tail_offset, blend),
-        input.head.loudness_between(0.0, blend * ratio),
+        input.head.loudness_between(entry, blend * ratio),
     )
     .clamp(0.8, 1.25);
     Some(TransitionPlan {
         from: out.key.clone(),
         to: input.key.clone(),
         out_at: start,
-        in_at: 0.0,
+        in_at: entry,
         blend_secs: blend,
         fade_out_curve: "equalPower".into(),
         fade_in_curve: "equalPower".into(),
@@ -2838,7 +2959,7 @@ fn playback_plan(
         handoff: 0.5,
         technique: technique.into(),
         tempo_ramp_secs: if ratio == 1.0 { 0.0 } else { 6.0 },
-        score: transition_cost(out, input) as f32,
+        score,
     })
 }
 
@@ -2930,7 +3051,12 @@ fn assemble_document(
         tracks.iter().map(|track| track.key.clone()).collect()
     };
 
-    let transitions = build_transitions(&tracks, &order);
+    // Partial snapshots are never played. Avoid repeating the pair search after every track.
+    let transitions = if smart_order {
+        build_transitions(&tracks, &order)
+    } else {
+        Vec::new()
+    };
 
     let mut document = AnalysisDocument {
         schema: SCHEMA_VERSION,
@@ -3870,6 +3996,8 @@ mod tests {
             assert_eq!(p.technique, "natural");
         }
         b.head.presence_curve[..8].fill(1.0);
+        assert!(playback_plan(&a, &b, MixMode::Natural).is_some());
+        a.tail.presence_curve = vec![1.0; 120];
         assert!(playback_plan(&a, &b, MixMode::Natural).is_none());
     }
 
@@ -3882,7 +4010,16 @@ mod tests {
             b.head.beats = (0..32).map(|i| i as f32 * 60.0 / bpm).collect();
             let p = playback_plan(&a, &b, MixMode::Smart).unwrap();
             assert_eq!(p.technique == "beatMix", bpm == 122.0);
-            assert_eq!(p.in_at, 0.0);
+            assert!((0.0..=24.0).contains(&p.in_at));
+            if bpm == 122.0 {
+                let ga = tail_grid(&a).unwrap();
+                let gb = head_grid(&b).unwrap();
+                for t in [0.0, p.blend_secs] {
+                    let delta =
+                        ga.beats_at(p.out_at + t) - gb.beats_at(p.in_at + t * p.tempo_ratio);
+                    assert!((delta - delta.round()).abs() < 0.01, "phase drift {delta}");
+                }
+            }
             b.status = "low".into();
             assert_eq!(
                 playback_plan(&a, &b, MixMode::Dj).unwrap().technique,
@@ -3899,5 +4036,48 @@ mod tests {
         assert_eq!(plans.len(), 2);
         assert_eq!((&plans[0].from, &plans[0].to), (&order[0], &order[1]));
         assert_eq!((&plans[1].from, &plans[1].to), (&order[3], &order[4]));
+    }
+
+    #[test]
+    fn mix_before_silence_and_fade_but_keep_a_last_reprise() {
+        let mut a = track(120.0, "8A");
+        let b = track(122.0, "8A");
+        a.tail_offset = 140.0;
+        a.tail.loudness_curve_resolution_seconds = 0.5;
+        a.tail.loudness_curve_db = vec![-12.0; 120];
+        a.tail.loudness_curve_db[100..].fill(-80.0);
+        for mode in [MixMode::Natural, MixMode::Smart] {
+            let p = playback_plan(&a, &b, mode).unwrap();
+            assert!(p.out_at <= 186.0);
+            assert_eq!(p.out_at + p.blend_secs, 190.0);
+        }
+        a.tail.presence_curve = vec![1.0; 120];
+        for (i, db) in a.tail.loudness_curve_db[80..].iter_mut().enumerate() {
+            *db = -12.0 - i as f32;
+        }
+        let p = playback_plan(&a, &b, MixMode::Natural).unwrap();
+        assert!(p.out_at < 182.0 && p.out_at + p.blend_secs < 190.0);
+        a.tail.loudness_curve_db[114..].fill(-14.0);
+        assert_eq!(audible_handoff(&a), 200.0);
+    }
+
+    #[test]
+    fn entry_depends_on_outgoing_energy_and_preserves_first_lead() {
+        let mut a = track(120.0, "8A");
+        a.tail_offset = 140.0;
+        a.tail.energy_curve = vec![0.8; 120];
+        let mut b = track(121.0, "8A");
+        b.head.energy_curve = vec![0.8; 80];
+        b.head.energy_curve[..16].fill(0.1);
+        b.head.presence_curve = vec![0.0; 80];
+        b.head.presence_curve[28..].fill(1.0);
+        let loud = playback_plan(&a, &b, MixMode::Natural).unwrap();
+        assert!(loud.in_at >= 7.0 && loud.in_at < 14.0);
+        a.tail.energy_curve.fill(0.1);
+        let quiet = playback_plan(&a, &b, MixMode::Natural).unwrap();
+        assert!(quiet.in_at < loud.in_at);
+        assert_ne!(quiet.out_at, loud.out_at);
+        b.head.presence_curve.fill(1.0);
+        assert_eq!(playback_plan(&a, &b, MixMode::Natural).unwrap().in_at, 0.0);
     }
 }

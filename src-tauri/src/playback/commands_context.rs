@@ -161,11 +161,3 @@ pub fn playback_set_transition_plans(
 ) -> bool {
     context.set_transition_plans(queue_id, &keys, plans)
 }
-
-#[tauri::command]
-pub fn playback_preview_transition(
-    context: State<PlaybackContext>,
-    plan: Option<crate::playback::context::PlaybackTransition>,
-) {
-    context.preview(plan);
-}

@@ -13,7 +13,7 @@
  * * the native queue determines which adjacent pairs need transition plans.
  */
 
-import { computed, ref, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { defineStore } from "pinia";
 import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
@@ -528,23 +528,56 @@ export const useSmartTransitionStore = defineStore("smartTransition", () => {
   // changes to adjacency, configuration or the underlying analysis.
   const schedule = computed(() => {
     const id = player.playlistId;
-    if (player.previewing || !id) return "";
+    if (!id) return "";
     const meta = profile.playlists.find(p => p.id === id)?.smartTransition;
     return JSON.stringify([id, player.queueId, player.queueKeys(), player.orderLocked, player.repeat,
       isEnabled(id), meta?.status, meta?.updatedAt, preferences(id), summaryFor(id)?.revision]);
   });
+  // Mark only the two scheduled transitions touching the current queue slot.
+  const installed = shallowRef<PlaybackTransition[]>([]);
+  const cues = computed(() => {
+    const index = player.queueIndex;
+    const keys = player.queueKeys();
+    const duration = player.duration;
+    if (!installed.value.length || index < 0 || !keys[index] || duration <= 0 || player.repeat === "one") return [];
+    const loop = player.repeat === "all";
+    const previous = keys[index - 1] ?? (loop ? keys[keys.length - 1] : undefined);
+    const next = keys[index + 1] ?? (loop ? keys[0] : undefined);
+    const incoming = installed.value.find(p => p.from === previous && p.to === keys[index]);
+    const outgoing = installed.value.find(p => p.from === keys[index] && p.to === next);
+    const points = [];
+    if (incoming) points.push({ kind: "mixIn", seconds: incoming.inAt });
+    if (outgoing) points.push({
+      kind: "mixOut",
+      seconds: outgoing.outAt,
+    });
+    return points.filter(p => p.seconds >= 0 && p.seconds < duration)
+      .map(p => ({ ...p, percent: 100 * p.seconds / duration }));
+  });
+
+  let appliedQueue: number | undefined;
   watch(schedule, async (_, __, onCleanup) => {
     let valid = true;
     onCleanup(() => { valid = false; });
     const id = player.playlistId;
-    liveStatus.value = "off";
-    if (!id || player.previewing) return;
+    if (!id) {
+      installed.value = [];
+      appliedQueue = undefined;
+      liveStatus.value = "off";
+      return;
+    }
     const queueId = player.queueId;
     const keys = player.queueKeys();
     const install = (plans: PlaybackTransition[]) =>
       invoke<boolean>("playback_set_transition_plans", { queueId, keys, plans });
     const pref = preferences(id);
     const enabled = isEnabled(id) && profile.playlists.find(p => p.id === id)?.smartTransition?.status === "ready";
+    // Keep the installed status visible while replacing plans for the same queue.
+    if (!enabled || appliedQueue !== queueId) {
+      installed.value = [];
+      liveStatus.value = enabled ? "loading" : "off";
+    }
+    if (!enabled) appliedQueue = undefined;
     try {
       if (enabled && !summaryFor(id)) {
         liveStatus.value = "loading";
@@ -559,21 +592,24 @@ export const useSmartTransitionStore = defineStore("smartTransition", () => {
         return; // New snapshot will plan the resulting queue.
       }
       if (!usable || keys.length < 2 || player.repeat === "one") {
+        installed.value = [];
         await install([]);
         if (valid && enabled) liveStatus.value = usable ? "ordinary" : "error";
         return;
       }
-      liveStatus.value = "loading";
       const excluded = new Set(pref.excluded);
       const orderKeys = player.repeat === "all" ? [...keys, keys[0]] : keys;
       const plans = await loadTransitionPlans(id, orderKeys, pref.mode);
       if (!valid) return;
       const active = plans.filter(p => !excluded.has(pairKey(p.from, p.to)));
       if (await install(active) && valid) {
+        installed.value = active;
+        appliedQueue = queueId;
         liveStatus.value = active.length ? "active" : "ordinary";
       }
     } catch (error) {
       if (!valid) return;
+      installed.value = [];
       liveStatus.value = "error";
       console.warn("[welkin] failed to schedule transitions", error);
       await install([]).catch(() => {});
@@ -620,6 +656,7 @@ export const useSmartTransitionStore = defineStore("smartTransition", () => {
     pairKey,
     togglePair,
     liveStatus,
+    cues,
     dispose,
   };
 });

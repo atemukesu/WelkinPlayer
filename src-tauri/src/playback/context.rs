@@ -118,11 +118,14 @@ fn start_window(
         return Some((plan.out_at, plan.blend_secs, shape));
     }
     let left = if duration > position {
-        duration - position
+        (duration - position).min(plan.blend_secs - late)
     } else {
         plan.blend_secs - late
     };
-    if plan.in_at != 0.0 || (plan.tempo_ratio - 1.0).abs() > 0.0001 || left < 0.75 {
+    if (plan.in_at != 0.0 && shape != FadeShape::Natural)
+        || (plan.tempo_ratio - 1.0).abs() > 0.0001
+        || left < 0.75
+    {
         return None;
     }
     Some((position, left.min(plan.blend_secs), FadeShape::Natural))
@@ -194,7 +197,6 @@ impl RepeatMode {
 pub struct ContextSnapshot {
     pub playlist_id: Option<String>,
     pub queue_id: u64,
-    pub previewing: bool,
     pub before_sort: Option<Vec<String>>,
     /// Track keys (`sourceId::path`) of the active, possibly-shuffled queue.
     pub queue: Vec<String>,
@@ -276,7 +278,6 @@ struct Inner {
     playlist_id: Option<String>,
     queue_id: u64,
     before_sort: Option<Vec<QueueItem>>,
-    preview: Option<Box<Preview>>,
     /// Active, possibly-shuffled play order.
     queue: Vec<QueueItem>,
     /// Unshuffled source order, so toggling shuffle off restores it.
@@ -294,14 +295,6 @@ struct Inner {
     nonce: u64,
     /// Only an explicit smart sort locks shuffle.
     order_locked: bool,
-}
-
-struct Preview {
-    previous: Inner,
-    position: f64,
-    plans: Vec<PlaybackTransition>,
-    started: std::time::Instant,
-    finish: f64,
 }
 
 impl Inner {
@@ -428,7 +421,6 @@ impl PlaybackContext {
         }
         let mut inner = self.inner.lock().unwrap();
         self.clear_transition_plans();
-        inner.preview = None;
         inner.queue_id += 1;
         inner.playlist_id = playlist_id;
         inner.before_sort = None;
@@ -884,7 +876,6 @@ impl PlaybackContext {
         }
         let mut inner = self.inner.lock().unwrap();
         self.clear_transition_plans();
-        inner.preview = None;
         inner.playlist_id = playlist_id;
         inner.queue_id += 1;
         // An older or edited resume record must not inject unrelated entries.
@@ -939,9 +930,7 @@ impl PlaybackContext {
         plans: Vec<PlaybackTransition>,
     ) -> bool {
         let inner = self.inner.lock().unwrap();
-        if inner.preview.is_some()
-            || inner.queue_id != queue_id
-            || !inner.queue.iter().map(track_key).eq(keys.iter().cloned())
+        if inner.queue_id != queue_id || !inner.queue.iter().map(track_key).eq(keys.iter().cloned())
         {
             return false;
         }
@@ -1033,73 +1022,13 @@ impl PlaybackContext {
 
     pub fn reorder(&self, queue_id: u64, order: Option<Vec<String>>) {
         let mut inner = self.inner.lock().unwrap();
-        if inner.queue_id != queue_id
-            || inner.preview.is_some()
-            || inner.order_locked == order.is_some()
-        {
+        if inner.queue_id != queue_id || inner.order_locked == order.is_some() {
             return;
         }
         self.clear_transition_plans();
         inner.set_order(order.as_deref());
         let snapshot = self.snapshot_locked(&inner);
         drop(inner);
-        self.emit(snapshot);
-    }
-
-    /// Audition through the same decoder, scheduler and envelopes as normal playback.
-    pub fn preview(&self, plan: Option<PlaybackTransition>) {
-        let mut inner = self.inner.lock().unwrap();
-        let seek;
-        if let Some(plan) = plan {
-            if inner.preview.is_some() {
-                return;
-            }
-            let queue = Self::items_from_keys(&[plan.from.clone(), plan.to.clone()]);
-            if queue.len() != 2 {
-                return;
-            }
-            let position = self.engine.shared().position_ms() / 1000.0;
-            let queue_id = inner.queue_id.wrapping_add(1);
-            let previous = std::mem::replace(
-                &mut *inner,
-                Inner {
-                    base_queue: queue.clone(),
-                    queue,
-                    queue_id,
-                    playing: true,
-                    order_locked: true,
-                    ..Default::default()
-                },
-            );
-            self.reset_transition();
-            let plans = std::mem::take(&mut self.transition.lock().unwrap().plans);
-            seek = (plan.out_at - 5.0).max(0.0);
-            inner.preview = Some(Box::new(Preview {
-                previous,
-                plans,
-                position,
-                started: std::time::Instant::now(),
-                finish: plan.in_at + plan.blend_secs * plan.tempo_ratio as f64 + 5.0,
-            }));
-            self.transition.lock().unwrap().plans = vec![plan];
-        } else if let Some(saved) = inner.preview.take() {
-            self.reset_transition();
-            let next_id = inner.queue_id.wrapping_add(1);
-            *inner = saved.previous;
-            inner.queue_id = next_id;
-            seek = saved.position;
-            self.transition.lock().unwrap().plans = saved.plans;
-        } else {
-            return;
-        }
-        let snapshot = self.snapshot_locked(&inner);
-        drop(inner);
-        self.apply_current(true);
-        if snapshot.has_track && seek > 0.0 {
-            let _ = self.engine.send(Command::Seek {
-                position_secs: seek,
-            });
-        }
         self.emit(snapshot);
     }
 
@@ -1128,18 +1057,6 @@ impl PlaybackContext {
     /// Drive the smart-transition envelope. Called from the engine events thread
     /// every 50 ms, so the fade stays smooth without another timer.
     pub fn on_tick(&self, state: &AudioState) {
-        {
-            let inner = self.inner.lock().unwrap();
-            if let Some(preview) = &inner.preview {
-                if preview.started.elapsed().as_secs() > 60
-                    || (inner.index == 1 && state.position_ms / 1000.0 >= preview.finish)
-                {
-                    drop(inner);
-                    self.preview(None);
-                    return;
-                }
-            }
-        }
         if !state.playing {
             return;
         }
@@ -1176,12 +1093,7 @@ impl PlaybackContext {
             FadePhase::Idle => {
                 let plan = runtime.plans.iter().find(|p| matches(&p.from, &p.to));
                 let Some(plan) = plan else { return };
-                let out_at = if plan.technique == "natural" && track_duration > 0.0 {
-                    (track_duration - plan.blend_secs).max(0.0)
-                } else {
-                    plan.out_at
-                };
-                let lead = (out_at - position) / shared.effective_rate();
+                let lead = (plan.out_at - position) / shared.effective_rate();
                 if lead > prepare_lead(plan.blend_secs) {
                     return;
                 }
@@ -1191,8 +1103,7 @@ impl PlaybackContext {
                 if !shared.is_loaded(&source, &path) {
                     return;
                 }
-                let mut plan = plan.clone();
-                plan.out_at = out_at;
+                let plan = plan.clone();
                 if lead < MIN_LEAD {
                     FadePhase::Skipped {
                         from: plan.from,
@@ -1364,14 +1275,6 @@ impl PlaybackContext {
     pub fn on_ended(&self) {
         self.reset_transition();
         let mut inner = self.inner.lock().unwrap();
-        if inner.preview.is_some() && inner.index == 1 {
-            drop(inner);
-            self.preview(None);
-            return;
-        }
-        if let Some(preview) = &mut inner.preview {
-            preview.finish = 5.0;
-        }
         if inner.queue.is_empty() {
             return;
         }
@@ -1473,7 +1376,6 @@ impl PlaybackContext {
         ContextSnapshot {
             playlist_id: inner.playlist_id.clone(),
             queue_id: inner.queue_id,
-            previewing: inner.preview.is_some(),
             before_sort: inner
                 .before_sort
                 .as_ref()
@@ -1637,7 +1539,9 @@ mod transition_tests {
             Some((197.5, 2.5, FadeShape::Natural))
         );
         assert!(start_window(&p, 199.8, 200.0).is_none());
-        p.in_at = 16.0;
+        p.in_at = 8.0;
+        assert!(start_window(&p, 197.5, 200.0).is_some());
+        p.technique = "beatMix".into();
         assert!(start_window(&p, 197.5, 200.0).is_none());
     }
 }

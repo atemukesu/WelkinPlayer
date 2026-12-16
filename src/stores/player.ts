@@ -54,7 +54,6 @@ export interface PlaybackSnapshot {
   orderLocked: boolean;
   queueId: number;
   playlistId: string | null;
-  previewing: boolean;
   beforeSort: string[] | null;
 }
 
@@ -180,7 +179,6 @@ export const usePlayerStore = defineStore("player", () => {
   const orderLocked = ref(false);
   const queueId = ref(0);
   const playlistId = ref<string | null>(null);
-  const previewing = ref(false);
   const beforeSort = ref<string[] | null>(null);
   /** Live smart-transition state; `null` when nothing is mixing. */
   const transition = ref<TransitionStatus | null>(null);
@@ -277,7 +275,6 @@ export const usePlayerStore = defineStore("player", () => {
     lastSnapshot = snapshot;
     queueId.value = snapshot.queueId;
     playlistId.value = snapshot.playlistId;
-    previewing.value = snapshot.previewing;
     beforeSort.value = snapshot.beforeSort;
     if (snapshot.orderLocked !== orderLocked.value) orderLocked.value = snapshot.orderLocked;
     if (snapshot.shuffle !== shuffle.value) shuffle.value = snapshot.shuffle;
@@ -443,18 +440,6 @@ export const usePlayerStore = defineStore("player", () => {
     } catch (error) {
       console.warn("[welkin] playback_play_next failed", error);
     }
-  }
-
-  async function previewTransition(plan: import("../lib/smartTransition").PlaybackTransition | null) {
-    if (plan) {
-      const pair = [plan.from, plan.to].map(key => tracks.value.find(t => trackKey(t) === key));
-      if (!pair[0] || !pair[1]) throw new Error("Missing preview track");
-      if (useNetworkStore().metered && !pair.every(t => t && isOfflinePlayable(t))) {
-        const choice = await requestMeteredPlayback({ total: 2, offline: 0 });
-        if (choice !== "all") return;
-      }
-    }
-    await invoke("playback_preview_transition", { plan });
   }
 
   /** Select a track by its identity, finding its index in the current queue. */
@@ -699,10 +684,8 @@ export const usePlayerStore = defineStore("player", () => {
     selectTrack,
     playInQueue,
     playNextTracks,
-    previewTransition,
     playlistId,
     queueId,
-    previewing,
     beforeSort,
     toggleShuffle,
     cycleRepeat,

@@ -27,6 +27,7 @@ import AmllBackground from "../components/AmllBackground.vue";
 import AmllLyrics from "../components/AmllLyrics.vue";
 import RealtimeWaveform from "../components/RealtimeWaveform.vue";
 import TransitionInline from "../components/TransitionInline.vue";
+import TransitionCues from "../components/TransitionCues.vue";
 import { useTransitionTitleFlight } from "../composables/useTransitionTitleFlight";
 import { firstVisibleElement } from "../lib/titleFlight";
 import { usePlayerStore } from "../stores/player";
@@ -429,8 +430,9 @@ function onLyricSeek(timeMs: number) {
           </div>
         </div>
 
-         <div class="w-full max-w-[420px]">
-           <div class="flex h-[9px] items-center">
+        <div class="w-full max-w-[420px]">
+          <div class="relative flex h-[9px] items-center">
+            <TransitionCues class="top-1/2" />
             <input
               :value="sliderValue"
               :style="{ '--fill': percent(sliderValue), '--buffered': percent(player.bufferedProgress) }"

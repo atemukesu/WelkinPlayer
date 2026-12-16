@@ -30,6 +30,7 @@ import { cssFontFamily } from "../lib/fonts";
 import { useWakeLock } from "../composables/useWakeLock";
 import RealtimeWaveform from "../components/RealtimeWaveform.vue";
 import TransitionInline from "../components/TransitionInline.vue";
+import TransitionCues from "../components/TransitionCues.vue";
 import { useTransitionTitleFlight } from "../composables/useTransitionTitleFlight";
 import { firstVisibleElement } from "../lib/titleFlight";
 import { Virtualizer } from "virtua/vue";
@@ -752,7 +753,8 @@ watch(
           </div>
         </div>
         <div class="mx-auto w-full max-w-[420px] md:mt-4">
-          <div class="flex h-6 items-center">
+          <div class="relative flex h-6 items-center">
+            <TransitionCues class="top-1/2" />
             <input
               :value="sliderValue"
               :style="{ '--fill': percent(sliderValue), '--buffered': percent(player.bufferedProgress) }"
