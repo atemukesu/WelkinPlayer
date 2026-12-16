@@ -430,10 +430,8 @@ pub async fn smart_transition_analyze(
                             log::warn!("smart-transition: partial snapshot encode failed: {error}");
                         }
                     }
-                    let _ = partial_app.emit(
-                        "smart-transition:partial",
-                        document.summary(file, "local"),
-                    );
+                    let _ = partial_app
+                        .emit("smart-transition:partial", document.summary(file, "local"));
                 },
             )
         })
@@ -473,6 +471,8 @@ pub async fn smart_transition_load(
 pub async fn smart_transition_plans(
     app: AppHandle,
     playlist_id: String,
+    order: Vec<String>,
+    mode: crate::analysis::MixMode,
 ) -> Result<Vec<TransitionPlan>, AppError> {
     let file = file_for_playlist(&playlist_id);
     let Some(document) = read_local(&app, &file).and_then(|text| parse_document(&text)) else {
@@ -481,7 +481,11 @@ pub async fn smart_transition_plans(
     if document.incomplete {
         return Ok(Vec::new());
     }
-    Ok(document.transitions)
+    Ok(crate::analysis::playback_plans(
+        &document.tracks,
+        &order,
+        mode,
+    ))
 }
 
 /// Delete a playlist's analysis file (local and remote).

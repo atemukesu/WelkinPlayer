@@ -14,6 +14,8 @@ interface PlaybackState {
   updatedAt: number;
   queue?: string[];
   queueIndex?: number;
+  playlistId?: string | null;
+  beforeSort?: string[] | null;
 }
 
 const SAVE_DEBOUNCE_MS = 900;
@@ -25,6 +27,8 @@ export const usePlaybackStore = defineStore("playback", () => {
   const queue = ref<string[]>([]);
   /** Index of the current track within `queue`. */
   const queueIndex = ref(0);
+  const playlistId = ref<string | null>(null);
+  const beforeSort = ref<string[] | null>(null);
   const ready = ref(false);
   /** Set once the user starts playback, so a late cloud copy cannot override them. */
   const remoteLocked = ref(false);
@@ -36,6 +40,8 @@ export const usePlaybackStore = defineStore("playback", () => {
     path.value = state.path;
     position.value = Math.max(0, state.position);
     queue.value = Array.isArray(state.queue) ? state.queue : [];
+    playlistId.value = state.playlistId ?? null;
+    beforeSort.value = state.beforeSort ?? null;
     queueIndex.value = Number.isFinite(state.queueIndex) ? (state.queueIndex as number) : 0;
   }
 
@@ -88,6 +94,8 @@ export const usePlaybackStore = defineStore("playback", () => {
     try {
       const args: Record<string, unknown> = { path: current, position: position.value, remote };
       if (includeQueue) {
+        args.playlistId = playlistId.value;
+        args.beforeSort = beforeSort.value;
         args.queue = queue.value;
         args.queueIndex = queueIndex.value;
       }
@@ -107,12 +115,15 @@ export const usePlaybackStore = defineStore("playback", () => {
   }
 
   /** Replace the saved play queue and schedule a local write. */
-  function recordQueue(keys: string[], index: number) {
+  function recordQueue(keys: string[], index: number, origin: string | null, original: string[] | null) {
     const same =
-      index === queueIndex.value &&
+      JSON.stringify(original) === JSON.stringify(beforeSort.value) &&
+      origin === playlistId.value && index === queueIndex.value &&
       keys.length === queue.value.length &&
       keys.every((key, position) => key === queue.value[position]);
     if (same) return;
+    beforeSort.value = original;
+    playlistId.value = origin;
     queue.value = keys;
     queueIndex.value = index;
     window.clearTimeout(queueTimer);
@@ -126,5 +137,5 @@ export const usePlaybackStore = defineStore("playback", () => {
     return persist(true, true);
   }
 
-  return { path, position, queue, queueIndex, ready, hydrate, record, recordQueue, flush, lockRemote };
+  return { path, position, queue, queueIndex, playlistId, beforeSort, ready, hydrate, record, recordQueue, flush, lockRemote };
 });

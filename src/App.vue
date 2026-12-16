@@ -42,7 +42,7 @@ import { pushToast } from "./lib/toast";
 import { usePlayerStore } from "./stores/player";
 import type { Track, PlaybackSnapshot, TransitionStatus } from "./stores/player";
 import { useSourcesStore } from "./stores/sources";
-import { useProfileStore, tracksForPaths } from "./stores/profile";
+import { useProfileStore } from "./stores/profile";
 import { useSmartTransitionStore } from "./stores/smartTransition";
 import { usePlaybackStore } from "./stores/playback";
 import { useLyricsStore } from "./stores/lyrics";
@@ -91,7 +91,8 @@ const { t, locale } = useI18n();
 const player = usePlayerStore();
 const sources = useSourcesStore();
 const profile = useProfileStore();
-const smart = useSmartTransitionStore();
+// Keep the queue scheduler alive even when the playlist page is unmounted.
+useSmartTransitionStore();
 const playback = usePlaybackStore();
 const lyrics = useLyricsStore();
 const metadata = useMetadataStore();
@@ -179,7 +180,11 @@ function dismissSplash() {
 // Reveal the app and fade the splash out once bootstrap() has finished hydrating.
 watch(booted, (ready) => { if (ready) dismissSplash(); });
 
-watch(() => trackKey(player.currentTrack), (key) => { if (booted.value && key && player.isPlaying) profile.recordPlay(key); });
+// Keep auditions out of play counts and the persisted resume point.
+const listeningKey = computed<string | undefined>(previous =>
+  player.previewing ? previous : trackKey(player.currentTrack) ?? undefined,
+);
+watch(listeningKey, (key) => { if (booted.value && key && player.isPlaying) profile.recordPlay(key); });
 
 // The playing track's metadata is wanted immediately, regardless of visibility.
 // Rust-created placeholders all use id=-1, so use the stable source/path key
@@ -218,9 +223,7 @@ watch(
     // Prefer the saved play queue so the exact playlist/context resumes; fall
     // back to just the track when no queue was stored (older state).
     if (playback.queue.length > 0) {
-      void player.restoreQueue(playback.queue, playback.queueIndex, stored).then((ok) => {
-        if (ok) void armRestoredSmart(playback.queue);
-      });
+      void player.restoreQueue(playback.queue, playback.queueIndex, stored, playback.playlistId, playback.beforeSort);
     } else if (track) {
       void player.playInQueue([track], track);
     }
@@ -238,33 +241,11 @@ function findTrackByKey(key: string): Track | undefined {
   return player.tracks.find((item) => trackKey(item) === key);
 }
 
-/**
- * Re-arm smart transitions after restoring the last queue. The saved queue was
- * already in the analysed order, so find the matching playlist whose switch is
- * on for this device, re-install the order and pin it again.
- */
-async function armRestoredSmart(keys: string[]) {
-  if (keys.length === 0) return;
-  const wanted = new Set(keys);
-  const playlist = profile.playlists.find((item) => {
-    if (!smart.isEnabled(item.id) || item.smartTransition?.status !== "ready") return false;
-    const playlistKeys = tracksForPaths(item.tracks, player.tracks)
-      .map(trackKey)
-      .filter((key): key is string => !!key);
-    return playlistKeys.length === wanted.size && playlistKeys.every((key) => wanted.has(key));
-  });
-  if (!playlist) return;
-  const summary = await smart.load(playlist.id);
-  if (!summary || summary.incomplete) return;
-  await player.reorderQueue(summary.order);
-  await smart.armPlayback(playlist.id);
-}
-
 // Persist the playback position: on track changes, on pause/seek/hide/exit, and
 // as a low-frequency safety net while audio keeps playing.
 function savePlaybackPosition(force = false) {
   const key = trackKey(player.currentTrack);
-  if (!booted.value || restoringPlayback || !key) return;
+  if (player.previewing || !booted.value || restoringPlayback || !key) return;
   lastPositionSavedAt = Date.now();
   playback.record(key, player.position);
   if (force) void playback.flush();
@@ -272,8 +253,8 @@ function savePlaybackPosition(force = false) {
 function savePlaybackPositionOnLeave() { savePlaybackPosition(true); void flushReadings(); }
 function onVisibilityChange() { if (document.visibilityState === "hidden") savePlaybackPosition(true); }
 
-watch(() => trackKey(player.currentTrack), (key) => {
-  if (!booted.value || restoringPlayback || !key) return;
+watch(listeningKey, (key) => {
+  if (player.previewing || !booted.value || restoringPlayback || !key) return;
   lastPositionSavedAt = Date.now();
   playback.record(key, 0);
   // A track change invalidates a restore playhead that belongs to the previous
@@ -289,6 +270,7 @@ watch(() => player.position, (position, previous) => {
   savePlaybackPosition();
 });
 watch(() => player.isPlaying, (playing) => {
+  if (player.previewing) return;
   if (playing) {
     // The user took over before a slow cloud reply landed: keep their state and
     // make sure a later reply cannot override it.
@@ -303,8 +285,8 @@ watch(() => player.isPlaying, (playing) => {
 // Persist the play queue whenever its contents or current position change, so
 // the playlist a track was started from survives the next launch.
 watch([() => player.queue, () => player.queueIndex], () => {
-  if (!booted.value || restoringPlayback || player.queue.length === 0) return;
-  playback.recordQueue(player.queueKeys(), player.queueIndex);
+  if (player.previewing || !booted.value || restoringPlayback || player.queue.length === 0) return;
+  playback.recordQueue(player.queueKeys(), player.queueIndex, player.playlistId, player.beforeSort);
 });
 
 function getViewFromHash(): View { const route = window.location.hash.slice(1); return route === "settings" || route === "themes" || route === "sponsor" || route === "player" || route === "tracks" || route === "favorites" || route === "stats" || route === "categories" || route === "artists" || route === "albums" || route === "sources" || route === "source-config" || route === "source-browser" || route === "playlists" || route === "playlist-new" || route === "lyrics-edit" || route === "track-edit" || route === "track-info" || route === "downloading" || route === "downloaded" ? route : "library"; }

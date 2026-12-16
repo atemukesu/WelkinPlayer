@@ -5,12 +5,11 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { ListChecks, LoaderCircle, Pencil, Play, RefreshCw, Search, Sparkles } from "@lucide/vue";
+import { ListChecks, LoaderCircle, Pencil, Play, RefreshCw, Search, Settings2, Sparkles } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { usePlayerStore } from "../stores/player";
 import type { Track } from "../stores/player";
 import { profileKeyForTrack, tracksForPaths, useProfileStore } from "../stores/profile";
-import type { Playlist } from "../lib/profile";
 import { useSmartTransitionStore } from "../stores/smartTransition";
 import { useSourcesStore } from "../stores/sources";
 import { trackKey } from "../lib/sources";
@@ -105,7 +104,7 @@ const smartPercent = computed(() => {
   return Math.min(100, Math.round((value.done / value.total) * 100));
 });
 /** Smart transitions pin playback to the analysed order. */
-const smartLocked = computed(() => smartEnabled.value && smartReady.value);
+const smartLocked = computed(() => smartEnabled.value && smartReady.value && !!activePlaylist.value && smart.preferences(activePlaylist.value.id).sort);
 /** Tracks in the analysed order, when that document is loaded. */
 const smartOrderTracks = computed<Track[] | null>(() => {
   const playlist = activePlaylist.value;
@@ -134,19 +133,15 @@ const smartOrderTracks = computed<Track[] | null>(() => {
  */
 const sourceTracks = computed(() => (smartLocked.value ? (smartOrderTracks.value ?? playlistTracks.value) : playlistTracks.value));
 /** Source order with the chosen sort applied; the play queue follows this so "next" matches the screen. */
-const orderedTracks = computed(() => sortTracks(sourceTracks.value, sortKey.value, sortDir.value, { addedAt: addedAtLookup.value }));
+const originalTracks = computed(() => sortTracks(playlistTracks.value, sortKey.value, sortDir.value, { addedAt: addedAtLookup.value }));
+const orderedTracks = computed(() => smartLocked.value ? sourceTracks.value : originalTracks.value);
 const tracks = computed(() => {
   const value = query.value.trim().toLocaleLowerCase();
   return value ? orderedTracks.value.filter((track) => `${track.title} ${track.artist} ${track.album}`.toLocaleLowerCase().includes(value)) : orderedTracks.value;
 });
-/**
- * The queue smart playback uses: the analysed order when locked, otherwise
- * the visible sort. This is why shuffle/sequential never diverge while smart
- * transitions are on.
- */
-const queueTracks = computed(() => (smartLocked.value ? (smartOrderTracks.value ?? sourceTracks.value) : orderedTracks.value));
+const originalKeys = computed(() => originalTracks.value.map(trackKey).filter((key): key is string => !!key));
 /** The A–Z rail, only on the pages that opted in while sorting by title. */
-const letterIndex = computed(() => (sortKey.value === "title" && !selectMode.value && (sortContext.value === "tracks" || sortContext.value === "playlist") ? titleLetterIndex(tracks.value) : null));
+const letterIndex = computed(() => (!smartLocked.value && sortKey.value === "title" && !selectMode.value && (sortContext.value === "tracks" || sortContext.value === "playlist") ? titleLetterIndex(tracks.value) : null));
 
 watch([() => props.playlistId, () => props.artist, () => props.album], () => { selectMode.value = false; selected.value = new Set(); });
 // Load the analysis document when opening a playlist whose switch is on so
@@ -154,6 +149,7 @@ watch([() => props.playlistId, () => props.artist, () => props.album], () => { s
 watch(
   () => props.playlistId,
   (id) => {
+    smartOpen.value = false;
     if (!id) return;
     if (smart.isEnabled(id)) void smart.load(id);
   },
@@ -164,38 +160,26 @@ function toggleSelectMode() {
   selectMode.value = !selectMode.value;
   if (!selectMode.value) selected.value = new Set();
 }
-/** Install smart-transition plans for the playlist that is now playing. */
-async function armTransition() {
-  const playlist = activePlaylist.value;
-  if (!playlist) return;
-  if (smartLocked.value) {
-    // The queue is already pinned to the analysed order; plans match it.
-    await smart.armPlayback(playlist.id);
-    return;
-  }
-  if (sortKey.value !== "default" || player.shuffle) {
-    // The audible order differs from the analysed order, so the plans would be
-    // wrong. Clear them and fall back to hard transitions.
-    await smart.clearPlans();
-    return;
-  }
-  await smart.armPlayback(playlist.id);
+function start(track: Track) {
+  const id = activePlaylist.value?.id;
+  return player.playInQueue(originalTracks.value, track, id, id && smartLocked.value ? smart.summaryFor(id)?.order : undefined);
 }
 async function play(track: Track) {
+  const id = props.playlistId;
   await ensureSmartSummary();
-  await player.playInQueue(queueTracks.value, track, smartLocked.value);
-  // `playback_set_queue` clears old plans, so arm after the queue is installed.
-  await armTransition();
+  if (id !== props.playlistId) return;
+  await start(track);
 }
 async function playFirst() {
+  const id = props.playlistId;
   await ensureSmartSummary();
-  const pool = (smartLocked.value ? queueTracks.value : tracks.value).filter((track) => track.path);
+  if (id !== props.playlistId) return;
+  const pool = (smartLocked.value ? orderedTracks.value : tracks.value).filter((track) => track.path);
   if (pool.length === 0) return;
   // Smart playback always starts at the first analysed track; shuffle only
   // applies to normal queues.
   const first = !smartLocked.value && player.shuffle ? pool[Math.floor(Math.random() * pool.length)] : pool[0];
-  await player.playInQueue(queueTracks.value, first, smartLocked.value);
-  await armTransition();
+  await start(first);
 }
 /** Make sure the analysed order is loaded before building a smart queue. */
 async function ensureSmartSummary(): Promise<void> {
@@ -203,44 +187,20 @@ async function ensureSmartSummary(): Promise<void> {
   if (!playlist || !smartLocked.value) return;
   if (!smart.summaryFor(playlist.id)) await smart.load(playlist.id);
 }
-/** Whether the live queue is exactly this playlist. */
-function isCurrentQueue(playlist: Playlist): boolean {
-  const playlistKeys = new Set(
-    tracksForPaths(playlist.tracks, player.tracks).map(trackKey).filter((key): key is string => !!key),
-  );
-  if (playlistKeys.size === 0) return false;
-  const current = trackKey(player.currentTrack);
-  if (!current || !playlistKeys.has(current)) return false;
-  const queueKeys = player.queue.map(trackKey).filter((key): key is string => !!key);
-  return queueKeys.length > 0 && queueKeys.every((key) => playlistKeys.has(key));
-}
-/**
- * One switch for the whole feature: turning it on analyses the playlist when
- * needed, then applies the inferred order; turning it off restores the order
- * the user had before. While a run is active a click opens the progress dialog.
- */
 async function toggleSmart() {
   const playlist = activePlaylist.value;
-  if (!playlist || smartToggling.value) return;
+  if (!playlist) return;
   if (smart.isBusy(playlist.id)) {
     smartOpen.value = true;
     return;
   }
+  if (smartToggling.value) return;
   // A click can await loading the document or starting an analysis. Ignore
   // further clicks until that settles so two runs cannot interleave.
   smartToggling.value = true;
   try {
     if (smartEnabled.value) {
       await smart.disable(playlist.id);
-      // Only touch the live queue when it belongs to this playlist; another
-      // playlist may be the one currently playing.
-      if (isCurrentQueue(playlist)) {
-        await smart.clearPlans();
-        const keys = queueTracks.value
-          .map(trackKey)
-          .filter((key): key is string => !!key);
-        if (keys.length > 0) await player.reorderQueue(keys);
-      }
       pushToast("info", t("library.playlists.smart.disabled"));
       return;
     }
@@ -253,29 +213,16 @@ async function toggleSmart() {
       summary = await smart.analyze(playlist.id);
       if (!summary || summary.incomplete) return;
     }
-    if (!smart.applyOrder(playlist.id)) {
+    if (!smart.enable(playlist.id)) {
       smartOpen.value = true;
       return;
     }
-    smartOpen.value = false;
-    useTrackSort("playlist").key.value = "default";
+    if (playlist.id === activePlaylist.value?.id) smartOpen.value = false;
     pushToast("success", t("library.playlists.smart.applied"));
   } finally {
     smartToggling.value = false;
   }
 }
-// Applying the analysed order (from the header switch or the dialog) pins the
-// live queue too, without restarting the current track.
-watch(smartLocked, async (locked) => {
-  if (!locked) return;
-  const playlist = activePlaylist.value;
-  if (!playlist || !isCurrentQueue(playlist)) return;
-  let summary = smart.summaryFor(playlist.id);
-  if (!summary) summary = await smart.load(playlist.id);
-  if (!summary || summary.incomplete) return;
-  await player.reorderQueue(summary.order);
-  await armTransition();
-});
 function openContextMenu(event: MouseEvent, track: Track) { contextTrack.value = track; contextPosition.value = { x: event.clientX, y: event.clientY }; }
 function downloadMetadata(track: Track) { emit("downloadMetadata", track); }
 /**
@@ -351,11 +298,14 @@ function removeTrack(track: Track) {
                       <span class="block h-full bg-accent transition-[width] duration-300" :style="{ width: `${smartPercent}%` }" />
                     </span>
                   </button>
+                  <button type="button" class="grid h-10 w-10 place-items-center border border-line text-dim hover:text-accent" :aria-label="t('library.playlists.smart.settings')" :title="t('library.playlists.smart.settings')" @click="smartOpen = true">
+                    <Settings2 :size="16" />
+                  </button>
                 </template>
                 <button v-else type="button" class="ak-clip-tr flex h-10 shrink-0 items-center gap-2 bg-accent px-4 text-[13px] font-bold text-accent-fg transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50" :disabled="!tracks.length" @click="playFirst"><Play :size="15" :stroke-width="2.2" />{{ t("library.collections.playAll") }}</button>
               </div>
               <div class="order-3 flex items-center gap-3">
-                <TrackSortMenu :context="sortContext" />
+                <TrackSortMenu v-if="!smartLocked" :context="sortContext" />
                 <ViewModeToggle />
                 <button type="button" class="grid h-10 w-10 shrink-0 place-items-center border transition-colors" :class="selectMode ? 'border-accent bg-accent text-accent-fg' : 'border-line text-dim hover:border-accent hover:text-accent'" :title="t('library.selectMode')" @click="toggleSelectMode"><ListChecks :size="16" :stroke-width="2" /></button>
               </div>
@@ -371,7 +321,7 @@ function removeTrack(track: Track) {
       <div v-else class="min-h-0 flex-1"><TrackList v-model:selected="selected" :tracks="tracks" :scroller="scrollEl" :letter-index="letterIndex" :removable="!!activePlaylist" empty-key="library.playlists.noTracks" :selectable="selectMode" @play="play" @menu="openContextMenu" @remove="removeTrack" @open-artist="emit('openArtist', $event)" @open-album="emit('openAlbum', $event)" /></div>
 
       <TrackContextMenu v-if="contextTrack" :track="contextTrack" :x="contextPosition.x" :y="contextPosition.y" :selected-paths="[...selected]" :playlist-id="activePlaylist?.id ?? null" :downloading="downloadingTrackId === contextTrack.id" @close="contextTrack = null" @download-metadata="downloadMetadata" @edit-lyrics="emit('editLyrics', $event)" @edit-info="emit('editInfo', $event)" @show-info="emit('showInfo', $event)" />
-      <SmartTransitionDialog v-if="activePlaylist" :playlist-id="activePlaylist.id" :open="smartOpen" @close="smartOpen = false" />
+      <SmartTransitionDialog v-if="activePlaylist" :playlist-id="activePlaylist.id" :original-keys="originalKeys" :open="smartOpen" @close="smartOpen = false" />
     </div>
   </div>
 </template>

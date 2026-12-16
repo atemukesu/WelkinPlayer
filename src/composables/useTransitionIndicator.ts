@@ -31,9 +31,7 @@ export function useTransitionIndicator() {
   const secondsLeft = computed(() => {
     const status = player.transition;
     if (!status) return 0;
-    const remaining = preparing.value
-      ? status.startsIn
-      : status.blendSecs * (1 - status.progress);
+    const remaining = status.secondsLeft;
     return Math.max(1, Math.ceil(remaining));
   });
 

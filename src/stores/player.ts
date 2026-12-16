@@ -52,6 +52,10 @@ export interface PlaybackSnapshot {
   isPlaying: boolean;
   /** Queue pinned to the analysed smart-transition order; shuffle is ignored. */
   orderLocked: boolean;
+  queueId: number;
+  playlistId: string | null;
+  previewing: boolean;
+  beforeSort: string[] | null;
 }
 
 /** Live smart-transition state pushed on `playback:transition`. */
@@ -69,6 +73,7 @@ export interface TransitionStatus {
   blendSecs: number;
   /** Seconds until the fade starts; zero once it is running. */
   startsIn: number;
+  secondsLeft: number;
 }
 
 /** Restore the locally saved output volume, falling back to the default. */
@@ -173,6 +178,10 @@ export const usePlayerStore = defineStore("player", () => {
   const shuffle = ref(localStorage.getItem(SHUFFLE_STORAGE_KEY) === "1");
   /** True while the queue is pinned to a smart-transition order. */
   const orderLocked = ref(false);
+  const queueId = ref(0);
+  const playlistId = ref<string | null>(null);
+  const previewing = ref(false);
+  const beforeSort = ref<string[] | null>(null);
   /** Live smart-transition state; `null` when nothing is mixing. */
   const transition = ref<TransitionStatus | null>(null);
   const repeat = ref<RepeatMode>(localStorage.getItem(REPEAT_STORAGE_KEY) === "all" ? "all" : localStorage.getItem(REPEAT_STORAGE_KEY) === "one" ? "one" : "off");
@@ -266,6 +275,10 @@ export const usePlayerStore = defineStore("player", () => {
    */
   function applySnapshot(snapshot: PlaybackSnapshot) {
     lastSnapshot = snapshot;
+    queueId.value = snapshot.queueId;
+    playlistId.value = snapshot.playlistId;
+    previewing.value = snapshot.previewing;
+    beforeSort.value = snapshot.beforeSort;
     if (snapshot.orderLocked !== orderLocked.value) orderLocked.value = snapshot.orderLocked;
     if (snapshot.shuffle !== shuffle.value) shuffle.value = snapshot.shuffle;
     if (snapshot.repeat !== repeat.value) repeat.value = snapshot.repeat;
@@ -377,24 +390,24 @@ export const usePlayerStore = defineStore("player", () => {
    * Replace the Rust queue and start playing it. `cachedOnly` is enforced by
    * the backend, which drops cloud tracks that are not fully cached.
    */
-  async function startQueue(items: Track[], track: Track, cachedOnly = false, lockOrder = false) {
+  async function startQueue(items: Track[], track: Track, cachedOnly = false, origin?: string, smartOrder?: string[]) {
     const keys = items.map((item) => trackKey(item)).filter((key): key is string => !!key);
     const startKey = trackKey(track) ?? undefined;
     try {
-      await invoke("playback_set_queue", { keys, startKey, cachedOnly, lockOrder });
+      await invoke("playback_set_queue", { keys, startKey, cachedOnly, playlistId: origin, smartOrder });
     } catch (error) {
       console.warn("[welkin] playback_set_queue failed", error);
     }
   }
 
   /** Start a track while preserving the exact context it was chosen from. */
-  async function playInQueue(items: Track[], track: Track, lockOrder = false) {
+  async function playInQueue(items: Track[], track: Track, origin?: string, smartOrder?: string[]) {
     if (track.unavailable) return;
     const valid = items.filter((item) => item.path);
     if (valid.length === 0) return;
     const authorized = await authorizeQueue(valid);
     if (!authorized) return;
-    await startQueue(valid, track, authorized.cachedOnly, lockOrder);
+    await startQueue(valid, track, authorized.cachedOnly, origin, smartOrder);
   }
 
   /**
@@ -432,16 +445,16 @@ export const usePlayerStore = defineStore("player", () => {
     }
   }
 
-  /**
-   * Reorder the live queue without restarting the current track. Used when
-   * smart transitions are switched on while this playlist is already playing.
-   */
-  async function reorderQueue(keys: string[]) {
-    try {
-      await invoke("playback_reorder", { keys });
-    } catch (error) {
-      console.warn("[welkin] playback_reorder failed", error);
+  async function previewTransition(plan: import("../lib/smartTransition").PlaybackTransition | null) {
+    if (plan) {
+      const pair = [plan.from, plan.to].map(key => tracks.value.find(t => trackKey(t) === key));
+      if (!pair[0] || !pair[1]) throw new Error("Missing preview track");
+      if (useNetworkStore().metered && !pair.every(t => t && isOfflinePlayable(t))) {
+        const choice = await requestMeteredPlayback({ total: 2, offline: 0 });
+        if (choice !== "all") return;
+      }
     }
+    await invoke("playback_preview_transition", { plan });
   }
 
   /** Select a track by its identity, finding its index in the current queue. */
@@ -451,7 +464,7 @@ export const usePlayerStore = defineStore("player", () => {
     const authorized = await authorizeQueue(items);
     if (!authorized) return;
     if (authorized.rebuild) {
-      await startQueue(items, track, authorized.cachedOnly);
+      await startQueue(items, track, authorized.cachedOnly, playlistId.value ?? undefined);
       return;
     }
     const index = resolveIndex(track);
@@ -520,7 +533,7 @@ export const usePlayerStore = defineStore("player", () => {
       const authorized = await authorizeQueue(items);
       if (!authorized) return;
       if (authorized.rebuild) {
-        await startQueue(items, track, authorized.cachedOnly);
+        await startQueue(items, track, authorized.cachedOnly, playlistId.value ?? undefined);
         return;
       }
     }
@@ -539,7 +552,7 @@ export const usePlayerStore = defineStore("player", () => {
       const authorized = await authorizeQueue(items);
       if (!authorized) return;
       if (authorized.rebuild) {
-        await startQueue(items, track, authorized.cachedOnly);
+        await startQueue(items, track, authorized.cachedOnly, playlistId.value ?? undefined);
         return;
       }
     }
@@ -551,13 +564,15 @@ export const usePlayerStore = defineStore("player", () => {
   }
 
   /** Restore a persisted queue + position into the Rust context. */
-  async function restoreQueue(keys: string[], index: number, currentKey?: string): Promise<boolean> {
+  async function restoreQueue(keys: string[], index: number, currentKey?: string, origin?: string | null, original?: string[] | null): Promise<boolean> {
     if (keys.length === 0) return false;
     try {
       const ok = await invoke<boolean>("playback_restore", {
         keys,
         index,
         currentKey: currentKey ?? null,
+        playlistId: origin,
+        beforeSort: original,
       });
       return ok;
     } catch (error) {
@@ -684,7 +699,11 @@ export const usePlayerStore = defineStore("player", () => {
     selectTrack,
     playInQueue,
     playNextTracks,
-    reorderQueue,
+    previewTransition,
+    playlistId,
+    queueId,
+    previewing,
+    beforeSort,
     toggleShuffle,
     cycleRepeat,
     setShuffle,

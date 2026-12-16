@@ -16,7 +16,7 @@ use crate::playback::context::PlaybackContext;
 ///
 /// `keys` is the full list of track keys in playback order. When `shuffle` is
 /// on and a `start_key` is given, the start track is pinned first and the rest
-/// are shuffled. `lock_order` pins the queue to this exact order (used by smart
+/// are shuffled. `smart_order` pins the queue to this exact order (used by smart
 /// transitions) so shuffle is ignored. `cached_only` narrows the queue to tracks
 /// playable without the network (used when the user declines cloud playback on
 /// mobile data).
@@ -26,13 +26,15 @@ pub fn playback_set_queue(
     keys: Vec<String>,
     start_key: Option<String>,
     cached_only: Option<bool>,
-    lock_order: Option<bool>,
+    playlist_id: Option<String>,
+    smart_order: Option<Vec<String>>,
 ) -> Result<(), AppError> {
     context.set_queue(
         keys,
         start_key.as_deref(),
         cached_only.unwrap_or(false),
-        lock_order.unwrap_or(false),
+        playlist_id,
+        smart_order,
     );
     Ok(())
 }
@@ -41,9 +43,10 @@ pub fn playback_set_queue(
 #[tauri::command]
 pub fn playback_reorder(
     context: State<PlaybackContext>,
-    keys: Vec<String>,
+    queue_id: u64,
+    order: Option<Vec<String>>,
 ) -> Result<(), AppError> {
-    context.reorder(&keys);
+    context.reorder(queue_id, order);
     Ok(())
 }
 
@@ -128,8 +131,16 @@ pub fn playback_restore(
     keys: Vec<String>,
     index: i64,
     current_key: Option<String>,
+    playlist_id: Option<String>,
+    before_sort: Option<Vec<String>>,
 ) -> Result<bool, AppError> {
-    Ok(context.restore(&keys, index, current_key.as_deref()))
+    Ok(context.restore(
+        &keys,
+        index,
+        current_key.as_deref(),
+        playlist_id,
+        before_sort,
+    ))
 }
 
 /// Current context snapshot for the UI's initial sync.
@@ -144,17 +155,17 @@ pub fn playback_state(
 #[tauri::command]
 pub fn playback_set_transition_plans(
     context: State<PlaybackContext>,
+    queue_id: u64,
+    keys: Vec<String>,
     plans: Vec<crate::playback::context::PlaybackTransition>,
-) -> Result<(), AppError> {
-    context.set_transition_plans(plans);
-    Ok(())
+) -> bool {
+    context.set_transition_plans(queue_id, &keys, plans)
 }
 
-/// Remove all smart-transition plans and restore unity gain.
 #[tauri::command]
-pub fn playback_clear_transition_plans(
+pub fn playback_preview_transition(
     context: State<PlaybackContext>,
-) -> Result<(), AppError> {
-    context.clear_transition_plans();
-    Ok(())
+    plan: Option<crate::playback::context::PlaybackTransition>,
+) {
+    context.preview(plan);
 }

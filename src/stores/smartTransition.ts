@@ -9,13 +9,11 @@
  * Holds the analysis summaries/progress for the playlists the user has opened
  * and bridges them to two systems:
  *
- * * the profile — a small pointer (`smartTransition`) plus the reordered track
- *   list, so the order and badge survive a restart and sync to other devices;
- * * the Rust playback context — the adjacent transition plans, installed just
- *   before a queue starts so the engine can fade at the analysed points.
+ * * the shared profile holds the analysis pointer, not playback preferences;
+ * * the native queue determines which adjacent pairs need transition plans.
  */
 
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { defineStore } from "pinia";
 import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
@@ -30,6 +28,8 @@ import {
   loadSmartTransition,
   loadTransitionPlans,
   type AnalysisProgress,
+  type MixMode,
+  type PlaybackTransition,
   type SmartTransitionSummary,
   type SmartTrackInput,
   type TrackStage,
@@ -305,8 +305,17 @@ export const useSmartTransitionStore = defineStore("smartTransition", () => {
   }
 
   /** Load the stored summary, updating the profile pointer when it is ready. */
-  async function load(playlistId: string): Promise<SmartTransitionSummary | null> {
-    if (loading.value[playlistId]) return summaryFor(playlistId);
+  const pending = new Map<string, Promise<SmartTransitionSummary | null>>();
+  function load(playlistId: string) {
+    if (isBusy(playlistId)) return Promise.resolve(summaryFor(playlistId));
+    const current = pending.get(playlistId);
+    if (current) return current;
+    const request = readSummary(playlistId).finally(() => pending.delete(playlistId));
+    pending.set(playlistId, request);
+    return request;
+  }
+
+  async function readSummary(playlistId: string): Promise<SmartTransitionSummary | null> {
     loading.value = { ...loading.value, [playlistId]: true };
     try {
       const summary = await loadSmartTransition(playlistId);
@@ -324,7 +333,7 @@ export const useSmartTransitionStore = defineStore("smartTransition", () => {
             // merely loading never rewrites the cloud profile.
             ...previous,
             file: summary.file,
-            algorithmVersion: 9,
+            algorithmVersion: summary.algorithmVersion,
             updatedAt: summary.updatedAt,
             // Opening the dialog must not clear a stale marker: the stored
             // document still describes the pre-edit track list.
@@ -349,9 +358,10 @@ export const useSmartTransitionStore = defineStore("smartTransition", () => {
 
   /** Run (or re-run) the analysis. Cached tracks are not decoded again. */
   async function analyze(playlistId: string): Promise<SmartTransitionSummary | null> {
+    await pending.get(playlistId);
+    await ensureListener();
     const playlist = profile.playlists.find((item) => item.id === playlistId);
     if (!playlist || isBusy(playlistId)) return null;
-    await ensureListener();
     const { inputs, orderKeys } = resolvedTracks(playlist);
     if (inputs.length === 0) {
       errors.value = { ...errors.value, [playlistId]: "no-playable-tracks" };
@@ -392,7 +402,7 @@ export const useSmartTransitionStore = defineStore("smartTransition", () => {
         smartTransition: {
           ...current.smartTransition,
           file: summary.file,
-          algorithmVersion: 9,
+          algorithmVersion: summary.algorithmVersion,
           updatedAt: summary.updatedAt,
           status: "ready",
         },
@@ -428,7 +438,7 @@ export const useSmartTransitionStore = defineStore("smartTransition", () => {
    * untouched: the queue and the visible list follow the analysed order while
    * the switch is on, so enabling never writes the profile to the cloud.
    */
-  function applyOrder(playlistId: string): boolean {
+  function enable(playlistId: string): boolean {
     const playlist = profile.playlists.find((item) => item.id === playlistId);
     const summary = summaries.value[playlistId];
     if (!playlist || !summary || summary.incomplete) return false;
@@ -454,6 +464,8 @@ export const useSmartTransitionStore = defineStore("smartTransition", () => {
     } catch (error) {
       console.warn("[welkin] failed to delete smart transition", error);
     }
+    delete options.value[playlistId];
+    try { localStorage.setItem(storageKey, JSON.stringify(options.value)); } catch { /* Session only. */ }
     const next = { ...summaries.value };
     delete next[playlistId];
     summaries.value = next;
@@ -473,40 +485,100 @@ export const useSmartTransitionStore = defineStore("smartTransition", () => {
     }
   }
 
-  /** Remove any installed plans (e.g. when the visible order no longer matches). */
-  async function clearPlans(): Promise<void> {
-    await invoke("playback_clear_transition_plans").catch(() => {});
+  interface Preferences {
+    mode: MixMode;
+    sort: boolean;
+    excluded: string[];
   }
 
-  /**
-   * Install plans into the Rust playback context just before a queue starts.
-   * Plans also pin the queue to the analysed order. A stale/disabled analysis
-   * leaves the queue on a normal hard transition, which is always safe.
-   */
-  async function armPlayback(playlistId: string): Promise<void> {
-    const playlist = profile.playlists.find((item) => item.id === playlistId);
-    if (!isEnabled(playlistId) || playlist?.smartTransition?.status !== "ready") {
-      await invoke("playback_clear_transition_plans").catch(() => {});
-      return;
-    }
-    try {
-      let plans = await loadTransitionPlans(playlistId);
-      if (plans.length === 0) {
-        // First play on this device: pull the document once, then use the
-        // local copy from then on.
-        await load(playlistId);
-        plans = await loadTransitionPlans(playlistId);
+  const defaults: Preferences = { mode: "natural", sort: false, excluded: [] };
+  const options = ref<Record<string, Preferences>>({});
+  const storageKey = "welkin-mix-preferences";
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
+    for (const [id, pref] of Object.entries(saved as Record<string, Preferences>)) {
+      if (pref && ["natural", "smart", "dj"].includes(pref.mode) && Array.isArray(pref.excluded)) {
+        options.value[id] = { mode: pref.mode, sort: pref.sort === true, excluded: pref.excluded };
       }
-      if (plans.length === 0) {
-        await invoke("playback_clear_transition_plans");
+    }
+  } catch { /* Invalid local settings use the safe defaults. */ }
+
+  function preferences(id: string): Preferences {
+    return options.value[id] ?? defaults;
+  }
+
+  function configure(id: string, patch: Partial<Preferences>) {
+    options.value[id] = { ...preferences(id), ...patch };
+    try { localStorage.setItem(storageKey, JSON.stringify(options.value)); } catch { /* Session only. */ }
+  }
+
+  function pairKey(from: string, to: string) {
+    return JSON.stringify([from, to]);
+  }
+
+  function togglePair(id: string, key: string) {
+    const excluded = new Set(preferences(id).excluded);
+    if (excluded.has(key)) excluded.delete(key);
+    else excluded.add(key);
+    configure(id, { excluded: [...excluded] });
+  }
+
+  const liveStatus = ref<"off" | "loading" | "active" | "ordinary" | "error">("off");
+  // Queue snapshots also arrive on every pause and handoff. Replan only for
+  // changes to adjacency, configuration or the underlying analysis.
+  const schedule = computed(() => {
+    const id = player.playlistId;
+    if (player.previewing || !id) return "";
+    const meta = profile.playlists.find(p => p.id === id)?.smartTransition;
+    return JSON.stringify([id, player.queueId, player.queueKeys(), player.orderLocked, player.repeat,
+      isEnabled(id), meta?.status, meta?.updatedAt, preferences(id), summaryFor(id)?.revision]);
+  });
+  watch(schedule, async (_, __, onCleanup) => {
+    let valid = true;
+    onCleanup(() => { valid = false; });
+    const id = player.playlistId;
+    liveStatus.value = "off";
+    if (!id || player.previewing) return;
+    const queueId = player.queueId;
+    const keys = player.queueKeys();
+    const install = (plans: PlaybackTransition[]) =>
+      invoke<boolean>("playback_set_transition_plans", { queueId, keys, plans });
+    const pref = preferences(id);
+    const enabled = isEnabled(id) && profile.playlists.find(p => p.id === id)?.smartTransition?.status === "ready";
+    try {
+      if (enabled && !summaryFor(id)) {
+        liveStatus.value = "loading";
+        await load(id);
+        if (!valid) return;
+      }
+      const summary = summaryFor(id);
+      const usable = enabled && summary && !summary.incomplete;
+      const order = usable && pref.sort ? summary.order : null;
+      if (!!order !== player.orderLocked) {
+        await invoke("playback_reorder", { queueId, order });
+        return; // New snapshot will plan the resulting queue.
+      }
+      if (!usable || keys.length < 2 || player.repeat === "one") {
+        await install([]);
+        if (valid && enabled) liveStatus.value = usable ? "ordinary" : "error";
         return;
       }
-      await invoke("playback_set_transition_plans", { plans });
+      liveStatus.value = "loading";
+      const excluded = new Set(pref.excluded);
+      const orderKeys = player.repeat === "all" ? [...keys, keys[0]] : keys;
+      const plans = await loadTransitionPlans(id, orderKeys, pref.mode);
+      if (!valid) return;
+      const active = plans.filter(p => !excluded.has(pairKey(p.from, p.to)));
+      if (await install(active) && valid) {
+        liveStatus.value = active.length ? "active" : "ordinary";
+      }
     } catch (error) {
-      console.warn("[welkin] failed to install transition plans", error);
-      await invoke("playback_clear_transition_plans").catch(() => {});
+      if (!valid) return;
+      liveStatus.value = "error";
+      console.warn("[welkin] failed to schedule transitions", error);
+      await install([]).catch(() => {});
     }
-  }
+  }, { immediate: true });
 
   const enabledCount = computed(
     () => profile.playlists.filter((item) => isEnabled(item.id)).length,
@@ -540,11 +612,14 @@ export const useSmartTransitionStore = defineStore("smartTransition", () => {
     load,
     analyze,
     cancel,
-    applyOrder,
+    enable,
     disable,
     remove,
-    armPlayback,
-    clearPlans,
+    preferences,
+    configure,
+    pairKey,
+    togglePair,
+    liveStatus,
     dispose,
   };
 });

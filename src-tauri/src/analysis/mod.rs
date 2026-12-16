@@ -48,7 +48,7 @@ pub const WINDOW_SECS: f32 = 60.0;
 /// Bump when the planning model changes. Stored per-track features are kept
 /// across this version and only the transitions are recomputed; bump
 /// [`SCHEMA_VERSION`] instead when the extracted features change.
-pub const ALGORITHM_VERSION: u32 = 12;
+pub const ALGORITHM_VERSION: u32 = 13;
 /// On-disk document schema (also invalidates cached per-track features when the
 /// feature set or DSP pipeline changes).
 pub const SCHEMA_VERSION: u32 = 3;
@@ -462,6 +462,7 @@ pub struct TrackSummary {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalysisSummary {
+    pub algorithm_version: u32,
     pub playlist_id: String,
     pub file: String,
     pub revision: u64,
@@ -508,6 +509,7 @@ impl AnalysisDocument {
             })
             .collect();
         AnalysisSummary {
+            algorithm_version: self.algorithm_version,
             playlist_id: self.playlist_id.clone(),
             file,
             revision: self.revision,
@@ -2482,7 +2484,7 @@ fn cue_score(
     (score, out_db, in_db)
 }
 
-fn plan_transition(out: &TrackAnalysis, input: &TrackAnalysis) -> TransitionPlan {
+fn plan_dj_transition(out: &TrackAnalysis, input: &TrackAnalysis) -> TransitionPlan {
     let out_grid = tail_grid(out);
     let in_grid = head_grid(input);
     let musical_end = musical_end(out);
@@ -2493,19 +2495,11 @@ fn plan_transition(out: &TrackAnalysis, input: &TrackAnalysis) -> TransitionPlan
     let in_presence = presence_spans(&input.head, 0.0);
 
     // `strict` means both windows carried real beat detections that fit the
-    // lattice (or were too short to judge); `relaxed` means at least one grid
+    // lattice; `relaxed` means at least one grid
     // had to fall back to the BPM alone; `fallback` is a tempo-less pair with no
     // musical grid at all.
-    let out_has_beats = !out.tail.beats.is_empty();
-    let in_has_beats = !input.head.beats.is_empty();
-    // Fewer than four peaks is not enough to fit or to disprove a grid, so keep
-    // the historical `strict` label instead of downgrading short windows.
-    let out_fit_ok = out_has_beats
-        && (out.tail.beats.len() < 4
-            || out_grid.map(|grid| grid.confidence >= 0.5).unwrap_or(false));
-    let in_fit_ok = in_has_beats
-        && (input.head.beats.len() < 4
-            || in_grid.map(|grid| grid.confidence >= 0.5).unwrap_or(false));
+    let out_fit_ok = reliable_grid(out, &out.tail, out_grid);
+    let in_fit_ok = reliable_grid(input, &input.head, in_grid);
     let mode = if out_fit_ok && in_fit_ok {
         "strict"
     } else if out_grid.is_some() || in_grid.is_some() {
@@ -2529,7 +2523,12 @@ fn plan_transition(out: &TrackAnalysis, input: &TrackAnalysis) -> TransitionPlan
     // The technique decides the rate, and the clash check needs the rate to map
     // the incoming timeline onto the outgoing one. It is constant for the pair,
     // so compute it once before scoring candidates.
-    let (technique, tempo_ratio) = transition_technique(fold_tempo_ratio(out_tempo, in_tempo));
+    let (technique, tempo_ratio) =
+        if mode == "strict" && out.duration >= MIN_TRACK_SECS && input.duration >= MIN_TRACK_SECS {
+            transition_technique(fold_tempo_ratio(out_tempo, in_tempo))
+        } else {
+            ("crossfade", 1.0)
+        };
 
     // Very short tracks have no room for a planned mix; fade quickly instead of
     // skipping most of either track.
@@ -2641,7 +2640,34 @@ fn plan_transition(out: &TrackAnalysis, input: &TrackAnalysis) -> TransitionPlan
     // normal Mix In is untouched.
     if !short_track {
         let entry = presence_entry(input, in_at, blend, tempo_ratio, in_grid.as_ref());
-        if entry > in_at + 0.5 {
+        let cost = |at| {
+            cue_score(
+                out,
+                input,
+                out_at,
+                at,
+                blend,
+                musical_end,
+                outro_start,
+                &out_presence,
+                &in_presence,
+                tempo_ratio,
+            )
+            .0
+        };
+        // A lead landing at the handoff is worth a small bonus, never a new clash.
+        if entry > in_at + 0.5
+            && cost(entry) <= cost(in_at) + 0.025
+            && presence_clash(
+                &out_presence,
+                out_at,
+                blend,
+                &in_presence,
+                entry,
+                blend * tempo_ratio,
+                tempo_ratio,
+            ) < 0.1
+        {
             in_at = entry;
             in_db = input.head.loudness_between(in_at, blend);
         }
@@ -2697,23 +2723,146 @@ fn plan_transition(out: &TrackAnalysis, input: &TrackAnalysis) -> TransitionPlan
     }
 }
 
-/// Generate a transition for each adjacent usable pair in `order`.
-fn build_transitions(tracks: &[TrackAnalysis], order: &[String]) -> Vec<TransitionPlan> {
-    let by_key: HashMap<&str, &TrackAnalysis> = tracks
-        .iter()
-        .map(|track| (track.key.as_str(), track))
-        .collect();
-    let mut transitions = Vec::new();
-    for pair in order.windows(2) {
-        if let (Some(out), Some(input)) =
-            (by_key.get(pair[0].as_str()), by_key.get(pair[1].as_str()))
+#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum MixMode {
+    #[default]
+    Natural,
+    Smart,
+    Dj,
+}
+
+fn reliable_grid(track: &TrackAnalysis, edge: &EdgeFeatures, grid: Option<BeatGrid>) -> bool {
+    track.status == "ok" && edge.beats.len() >= 8 && grid.is_some_and(|g| g.confidence >= 0.7)
+}
+
+/// Only DJ mode may omit music. Treat even very quiet audio as meaningful:
+/// never infer silence from relative energy or the start of a breakdown.
+fn playback_plan(
+    out: &TrackAnalysis,
+    input: &TrackAnalysis,
+    mode: MixMode,
+) -> Option<TransitionPlan> {
+    if !out.plan_ready() || !input.plan_ready() || out.duration.min(input.duration) < 4.0 {
+        return None;
+    }
+    let a = (mode != MixMode::Natural).then(|| tail_grid(out)).flatten();
+    let b = (mode != MixMode::Natural)
+        .then(|| head_grid(input))
+        .flatten();
+    let stable = reliable_grid(out, &out.tail, a)
+        && reliable_grid(input, &input.head, b)
+        && out.duration.min(input.duration) >= MIN_TRACK_SECS;
+    let tail = presence_spans(&out.tail, out.tail_offset);
+    let head = presence_spans(&input.head, 0.0);
+    if stable && mode == MixMode::Dj {
+        let plan = plan_dj_transition(out, input);
+        if plan.in_at + plan.blend_secs * plan.tempo_ratio < input.duration
+            && presence_clash(
+                &tail,
+                plan.out_at,
+                plan.blend_secs,
+                &head,
+                plan.in_at,
+                plan.blend_secs * plan.tempo_ratio,
+                plan.tempo_ratio,
+            ) < 0.25
         {
-            if out.plan_ready() && input.plan_ready() {
-                transitions.push(plan_transition(out, input));
+            return Some(plan);
+        }
+    }
+    let mut ratio = 1.0;
+    let tail_level = out
+        .tail
+        .energy_between(out.duration - out.tail_offset - 3.0, 3.0);
+    let head_level = input.head.energy_between(0.0, 3.0);
+    let length: f32 = match (tail_level, head_level) {
+        (Some(a), Some(b)) if a > 0.5 && b > 0.5 => 2.0,
+        (Some(a), Some(b)) if a < 0.2 && b < 0.2 => 4.0,
+        _ => 3.0,
+    };
+    let mut blend = length.min(out.duration.min(input.duration) * 0.2);
+    let mut technique = "natural";
+    if stable && mode == MixMode::Smart {
+        if let (Some(a), Some(b)) = (a, b) {
+            // Align the incoming first downbeat by moving the outgoing cue,
+            // keeping the incoming decoder at sample zero.
+            let r = b.period / a.period;
+            if (r - 1.0).abs() <= 0.03 && keys_are_compatible(&out.key_camelot, &input.key_camelot)
+            {
+                let phase = b.phrase_at_or_after(0.0, BEATS_PER_BAR) / r;
+                let at = a.phrase_at_or_before(out.duration - 4.0 + phase, BEATS_PER_BAR) - phase;
+                let span = out.duration - at;
+                if (3.0..=8.0).contains(&span) && span <= input.duration * 0.3 {
+                    ratio = r;
+                    technique = "beatMix";
+                    blend = span;
+                }
             }
         }
     }
-    transitions
+    let clash = |span, rate| {
+        presence_clash(
+            &tail,
+            out.duration - span,
+            span,
+            &head,
+            0.0,
+            span * rate,
+            rate,
+        )
+    };
+    if clash(blend, ratio) > 0.1
+        || head.first().is_some_and(|s| s.start < 0.5)
+        || tail.last().is_some_and(|s| s.end >= out.duration - 0.5)
+    {
+        return None;
+    }
+    let start = out.duration - blend;
+    let gain = loudness_gain(
+        out.tail.loudness_between(start - out.tail_offset, blend),
+        input.head.loudness_between(0.0, blend * ratio),
+    )
+    .clamp(0.8, 1.25);
+    Some(TransitionPlan {
+        from: out.key.clone(),
+        to: input.key.clone(),
+        out_at: start,
+        in_at: 0.0,
+        blend_secs: blend,
+        fade_out_curve: "equalPower".into(),
+        fade_in_curve: "equalPower".into(),
+        mode: if stable { "strict" } else { "relaxed" }.into(),
+        tempo_ratio: ratio,
+        in_gain: gain,
+        handoff: 0.5,
+        technique: technique.into(),
+        tempo_ramp_secs: if ratio == 1.0 { 0.0 } else { 6.0 },
+        score: transition_cost(out, input) as f32,
+    })
+}
+
+pub fn playback_plans(
+    tracks: &[TrackAnalysis],
+    order: &[String],
+    mode: MixMode,
+) -> Vec<TransitionPlan> {
+    let by_key: HashMap<_, _> = tracks.iter().map(|t| (&t.key, t)).collect();
+    order
+        .windows(2)
+        .filter_map(|pair| {
+            if pair[0] == pair[1] {
+                return None;
+            }
+            playback_plan(by_key.get(&pair[0])?, by_key.get(&pair[1])?, mode)
+        })
+        .collect()
+}
+
+/// Persist a conservative default preview. Device-local modes and queue order
+/// are evaluated independently when a queue is installed.
+fn build_transitions(tracks: &[TrackAnalysis], order: &[String]) -> Vec<TransitionPlan> {
+    playback_plans(tracks, order, MixMode::Natural)
 }
 
 /// Recompute only the transition plans from the cached per-track features.
@@ -3032,12 +3181,14 @@ mod tests {
             head: EdgeFeatures {
                 bpm,
                 key: key.to_string(),
+                loudness_curve_db: vec![-14.0],
                 energy_curve: vec![0.5],
                 ..Default::default()
             },
             tail: EdgeFeatures {
                 bpm,
                 key: key.to_string(),
+                loudness_curve_db: vec![-14.0],
                 energy_curve: vec![0.5],
                 ..Default::default()
             },
@@ -3355,7 +3506,7 @@ mod tests {
         // playhead near the start and let the intro play under the outgoing
         // track for the whole overlap.
         input.head.presence_curve[80..].fill(1.0);
-        let plan = plan_transition(&out, &input);
+        let plan = plan_dj_transition(&out, &input);
         assert!(
             plan.in_at >= 20.0 && plan.in_at < 40.0,
             "in_at {}",
@@ -3386,9 +3537,9 @@ mod tests {
         input.head.loudness_curve_db = vec![-12.0; 600];
         input.head.loudness_curve_resolution_seconds = 0.1;
 
-        let plan = plan_transition(&out, &input);
+        let plan = plan_dj_transition(&out, &input);
         let fallback = mix_out(Some(&grid(120.0, 140.0)), 200.0, 140.0, BLEND_BARS_LONG);
-        assert_eq!(plan.mode, "strict");
+        assert_eq!(plan.mode, "relaxed");
         // The envelope is anchored to the track's end: an eight-bar blend that
         // reaches exactly the last sample, not a one-bar quick cut.
         assert!(plan.out_at >= fallback - 1e-3);
@@ -3422,8 +3573,8 @@ mod tests {
         input.head.loudness_curve_db = vec![-12.0; 600];
         input.head.loudness_curve_resolution_seconds = 0.1;
 
-        let plan = plan_transition(&out, &input);
-        assert_eq!(plan.mode, "strict");
+        let plan = plan_dj_transition(&out, &input);
+        assert_eq!(plan.mode, "relaxed");
         assert!(
             (178.0..=184.0).contains(&plan.out_at),
             "expected the outro start, got {}",
@@ -3452,7 +3603,7 @@ mod tests {
         input.head.loudness_curve_db = vec![-12.0; 600];
         input.head.loudness_curve_resolution_seconds = 0.1;
 
-        let plan = plan_transition(&out, &input);
+        let plan = plan_dj_transition(&out, &input);
         assert!(
             (148.0..=156.0).contains(&plan.out_at),
             "expected the early outro start, got {}",
@@ -3498,7 +3649,7 @@ mod tests {
         input.head.loudness_curve_db = vec![-12.0; 600];
         input.head.loudness_curve_resolution_seconds = 0.1;
 
-        let plan = plan_transition(&out, &input);
+        let plan = plan_dj_transition(&out, &input);
         assert!(
             plan.out_at < 192.0,
             "expected the cue before the silent tail, got {}",
@@ -3535,7 +3686,7 @@ mod tests {
         input.tail.loudness_curve_db = vec![-12.0; 120];
         input.tail.loudness_curve_resolution_seconds = 0.1;
 
-        let plan = plan_transition(&out, &input);
+        let plan = plan_dj_transition(&out, &input);
         assert!(plan.blend_secs <= 1.5 + 1e-3);
         assert!(plan.out_at + plan.blend_secs <= 12.0 + 1e-3);
         assert_eq!(plan.in_at, 0.0);
@@ -3543,7 +3694,7 @@ mod tests {
 
     #[test]
     fn plan_is_relaxed_without_beats_but_with_tempo() {
-        let plan = plan_transition(&track(120.0, "8A"), &track(120.0, "8A"));
+        let plan = plan_dj_transition(&track(120.0, "8A"), &track(120.0, "8A"));
         assert_eq!(plan.mode, "relaxed");
         assert!(plan.out_at > 0.0);
         assert!(plan.blend_secs > 0.0);
@@ -3552,14 +3703,14 @@ mod tests {
     }
 
     #[test]
-    fn plan_is_strict_when_both_windows_have_beats() {
+    fn three_beats_cannot_establish_a_strict_grid() {
         let mut out = track(120.0, "8A");
         out.tail.beats = vec![0.5, 1.0, 1.5];
         out.tail_offset = 120.0;
         let mut input = track(120.0, "8A");
         input.head.beats = vec![0.1, 0.6, 1.1];
-        let plan = plan_transition(&out, &input);
-        assert_eq!(plan.mode, "strict");
+        let plan = plan_dj_transition(&out, &input);
+        assert_eq!(plan.mode, "relaxed");
         assert!(plan.in_at >= 0.0);
         assert!(plan.out_at > 0.0);
     }
@@ -3665,7 +3816,7 @@ mod tests {
         out.tail.beats = (0..32).map(|index| index as f32 * 0.50).collect();
         let mut input = track(120.0, "8A");
         input.head.beats = (0..32).map(|index| index as f32 * 0.505).collect();
-        let plan = plan_transition(&out, &input);
+        let plan = plan_dj_transition(&out, &input);
         // The outgoing lattice is 120 BPM and the incoming one 118.81 BPM, so
         // the incoming deck needs a 1.01× nudge. The reported BPM estimates are
         // identical, so a BPM-based ratio would have been 1.0 and drifted.
@@ -3692,7 +3843,7 @@ mod tests {
         input.head.loudness_curve_db = vec![-12.0; 600];
         input.head.loudness_curve_resolution_seconds = 0.1;
 
-        let plan = plan_transition(&out, &input);
+        let plan = plan_dj_transition(&out, &input);
         let grid = tail_grid(&out).unwrap();
         let phase = (plan.out_at - grid.anchor) / grid.period;
         assert!(
@@ -3701,5 +3852,52 @@ mod tests {
             plan.out_at,
             phase - phase.round()
         );
+    }
+
+    #[test]
+    fn natural_keeps_quiet_ends_and_long_intros() {
+        let mut a = track(120.0, "8A");
+        a.tail_offset = 140.0;
+        a.tail.energy_curve = vec![0.001; 120];
+        let mut b = track(122.0, "8A");
+        b.head.presence_curve = vec![0.0; 120];
+        b.head.presence_curve[80..].fill(1.0);
+        for mode in [MixMode::Natural, MixMode::Smart, MixMode::Dj] {
+            let p = playback_plan(&a, &b, mode).unwrap();
+            assert_eq!(p.in_at, 0.0);
+            assert_eq!(p.out_at + p.blend_secs, a.duration);
+            assert_eq!(p.tempo_ratio, 1.0);
+            assert_eq!(p.technique, "natural");
+        }
+        b.head.presence_curve[..8].fill(1.0);
+        assert!(playback_plan(&a, &b, MixMode::Natural).is_none());
+    }
+
+    #[test]
+    fn smart_matches_only_stable_close_grids() {
+        let mut a = track(120.0, "8A");
+        a.tail.beats = (0..32).map(|i| i as f32 * 0.5).collect();
+        for bpm in [122.0, 130.0] {
+            let mut b = track(bpm, "8A");
+            b.head.beats = (0..32).map(|i| i as f32 * 60.0 / bpm).collect();
+            let p = playback_plan(&a, &b, MixMode::Smart).unwrap();
+            assert_eq!(p.technique == "beatMix", bpm == 122.0);
+            assert_eq!(p.in_at, 0.0);
+            b.status = "low".into();
+            assert_eq!(
+                playback_plan(&a, &b, MixMode::Dj).unwrap().technique,
+                "natural"
+            );
+        }
+    }
+
+    #[test]
+    fn live_plans_follow_actual_pairs_without_bridging_missing_tracks() {
+        let tracks = [track(120.0, "8A"), track(121.0, "8A"), track(122.0, "8A")];
+        let order = ["s::122", "s::120", "missing", "s::121", "s::122"].map(String::from);
+        let plans = playback_plans(&tracks, &order, MixMode::Natural);
+        assert_eq!(plans.len(), 2);
+        assert_eq!((&plans[0].from, &plans[0].to), (&order[0], &order[1]));
+        assert_eq!((&plans[1].from, &plans[1].to), (&order[3], &order[4]));
     }
 }

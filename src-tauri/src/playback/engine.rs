@@ -763,7 +763,7 @@ pub struct Shared {
     /// Normalised handoff point of the running fade, as `f32` bits. Before it
     /// the outgoing deck is held at full level.
     fade_handoff: AtomicU32,
-    /// `0` for the beat-matched equal-power envelope, `1` for a filter cut.
+    /// FadeShape discriminant, shared with the real-time audio callback.
     fade_technique: AtomicU8,
     /// Extra tempo multiplier for the audible deck, as `f32` bits. It carries
     /// the beat-match correction after handover and is ramped back to 1.0.
@@ -1267,10 +1267,10 @@ impl Shared {
     }
 
     fn filter_cut(&self) -> bool {
-        self.fade_technique.load(Ordering::Relaxed) != 0
+        self.fade_technique.load(Ordering::Relaxed) == FadeShape::Filter as u8
     }
 
-    fn set_fade_shape(&self, handoff: f32, filter_cut: bool) {
+    fn set_fade_shape(&self, handoff: f32, shape: FadeShape) {
         let handoff = if handoff.is_finite() {
             handoff.clamp(0.2, 0.9)
         } else {
@@ -1278,8 +1278,7 @@ impl Shared {
         };
         self.fade_handoff
             .store(handoff.to_bits(), Ordering::Release);
-        self.fade_technique
-            .store(filter_cut as u8, Ordering::Release);
+        self.fade_technique.store(shape as u8, Ordering::Release);
     }
 
     /// Extra tempo multiplier for the audible deck (the post-handover ramp).
@@ -1330,6 +1329,14 @@ impl Shared {
         let target = f32::from_bits(self.fade_gain_in.load(Ordering::Relaxed));
         let comp = 1.0 + (target - 1.0) * (1.0 - t);
 
+        if self.fade_technique.load(Ordering::Relaxed) == FadeShape::Natural as u8 {
+            let angle = t * std::f32::consts::FRAC_PI_2;
+            return if deck == from {
+                angle.cos()
+            } else {
+                angle.sin() * comp
+            };
+        }
         if self.filter_cut() {
             // The high-pass sweep already removes the outgoing body, so the
             // gains only need to keep the handover click-free.
@@ -1382,7 +1389,9 @@ impl Shared {
     /// skips the filters entirely). The `filterCut` technique is handled by
     /// the high-pass sweep instead and leaves these bands neutral.
     fn deck_eq_db(&self, deck: u8) -> (f32, f32, f32) {
-        if !self.fade_active.load(Ordering::Relaxed) || self.filter_cut() {
+        if !self.fade_active.load(Ordering::Relaxed)
+            || self.fade_technique.load(Ordering::Relaxed) != FadeShape::Beat as u8
+        {
             return (0.0, 0.0, 0.0);
         }
         let from = self.fade_from_deck.load(Ordering::Relaxed);
@@ -1449,6 +1458,22 @@ impl Shared {
         let frames = self.fade_frames.load(Ordering::Relaxed).max(1);
         let progress = clock.saturating_sub(start) as f32 / frames as f32;
         Some(progress.clamp(0.0, 1.0))
+    }
+
+    pub fn effective_rate(&self) -> f64 {
+        (self.tempo() * self.deck_tempo()).max(0.01) as f64
+    }
+
+    pub fn fade_seconds_left(&self) -> f32 {
+        let elapsed = self
+            .fade_clock
+            .load(Ordering::Relaxed)
+            .saturating_sub(self.fade_start_frame.load(Ordering::Relaxed));
+        let remaining = self
+            .fade_frames
+            .load(Ordering::Relaxed)
+            .saturating_sub(elapsed);
+        remaining as f32 / self.sample_rate.load(Ordering::Relaxed).max(1) as f32
     }
 
     /// Set the playback-rate multiplier, clamped to the range the WSOLA
@@ -1977,6 +2002,14 @@ impl Source for RingSource {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(u8)]
+pub enum FadeShape {
+    Beat,
+    Filter,
+    Natural,
+}
+
 /// Transport commands sent to the worker. Load/Play/Pause/Seek/Stop all go
 /// through this channel so their order is preserved (a play issued right after
 /// a load must not be dropped by the load's own state reset).
@@ -2033,8 +2066,8 @@ pub enum Command {
         out_at: f64,
         /// Normalised point where the outgoing deck is handed over.
         handoff: f32,
-        /// Use the high-pass sweep instead of the beat-matched envelope.
-        filter_cut: bool,
+        /// Select the gain curve and any DJ filters.
+        shape: FadeShape,
     },
     /// Abort a prepared/active crossfade and keep the active deck.
     CancelCrossfade,
@@ -2218,6 +2251,10 @@ mod events {
                 .take()
             {
                 let _ = app.emit("audio:error", failure);
+                if let Some(context) = app.try_state::<crate::playback::context::PlaybackContext>()
+                {
+                    context.preview(None);
+                }
             }
 
             let generation = shared.generation.load(Ordering::Relaxed);
@@ -3356,12 +3393,12 @@ mod worker {
                     in_gain,
                     out_at,
                     handoff,
-                    filter_cut,
+                    shape,
                 } => {
                     log::debug!(
-                        "playback: cmd StartCrossfade blend={blend_secs:.3} gain={in_gain:.3} out_at={out_at:.3} handoff={handoff:.2} filter_cut={filter_cut}"
+                        "playback: cmd StartCrossfade blend={blend_secs:.3} gain={in_gain:.3} out_at={out_at:.3} handoff={handoff:.2} shape={shape:?}"
                     );
-                    self.start_crossfade(token, blend_secs, in_gain, out_at, handoff, filter_cut)
+                    self.start_crossfade(token, blend_secs, in_gain, out_at, handoff, shape)
                 }
                 Command::CancelCrossfade => {
                     log::debug!("playback: cmd CancelCrossfade");
@@ -3532,7 +3569,7 @@ mod worker {
             in_gain: f32,
             out_at: f64,
             handoff: f32,
-            filter_cut: bool,
+            shape: FadeShape,
         ) {
             let state = self.shared.crossfade_state();
             // A duplicate StartCrossfade must not tear down a fade that is
@@ -3593,7 +3630,11 @@ mod worker {
             // Drop the audio the outgoing deck already played past the planned
             // beat, so the incoming downbeat lands on the beat the listener is
             // hearing rather than a few tens of milliseconds later.
-            let requested = latency_trim_samples(elapsed, rate, channels, ring_len);
+            let requested = if shape == FadeShape::Natural {
+                0
+            } else {
+                latency_trim_samples(elapsed, rate, channels, ring_len)
+            };
             let mut dropped = 0usize;
             for _ in 0..requested {
                 if consumer.pop().is_ok() {
@@ -3634,7 +3675,7 @@ mod worker {
             shared
                 .fade_gain_in
                 .store(loudness_gain.to_bits(), Ordering::Release);
-            shared.set_fade_shape(handoff, filter_cut);
+            shared.set_fade_shape(handoff, shape);
             shared
                 .fade_start_frame
                 .store(shared.fade_clock.load(Ordering::Relaxed), Ordering::Release);
@@ -4758,6 +4799,23 @@ mod tests {
     }
 
     #[test]
+    fn natural_fade_preserves_power_and_bypasses_dj_eq() {
+        let shared = Shared::new();
+        shared.fade_active.store(true, Ordering::Relaxed);
+        shared.fade_frames.store(1000, Ordering::Relaxed);
+        shared.sample_rate.store(1000, Ordering::Relaxed);
+        shared.set_fade_shape(0.5, FadeShape::Natural);
+        for i in 0..=10 {
+            shared.fade_clock.store(i * 100, Ordering::Relaxed);
+            assert!(
+                (shared.deck_gain(0).powi(2) + shared.deck_gain(1).powi(2) - 1.0).abs() < 0.001
+            );
+            assert_eq!(shared.deck_eq_db(1), (0.0, 0.0, 0.0));
+            assert!((shared.fade_seconds_left() - (10 - i) as f32 / 10.0).abs() < 0.001);
+        }
+    }
+
+    #[test]
     fn handoff_envelope_holds_the_outgoing_deck_until_the_handoff() {
         let shared = Shared::new();
         shared.active_deck.store(0, Ordering::Relaxed);
@@ -4765,7 +4823,7 @@ mod tests {
         shared.fade_start_frame.store(0, Ordering::Relaxed);
         shared.fade_frames.store(1000, Ordering::Relaxed);
         shared.fade_active.store(true, Ordering::Relaxed);
-        shared.set_fade_shape(0.7, false);
+        shared.set_fade_shape(0.7, FadeShape::Beat);
 
         // The outgoing deck is untouched until the planned handoff: a
         // beat-matched mix should not start dismantling it a quarter in.
@@ -4804,7 +4862,7 @@ mod tests {
         shared.fade_start_frame.store(0, Ordering::Relaxed);
         shared.fade_frames.store(1000, Ordering::Relaxed);
         shared.fade_active.store(true, Ordering::Relaxed);
-        shared.set_fade_shape(0.7, false);
+        shared.set_fade_shape(0.7, FadeShape::Beat);
 
         // Before the handoff the outgoing deck keeps its bass and the incoming
         // one stays cut, even while it is already audible.
@@ -4834,7 +4892,7 @@ mod tests {
         shared.fade_start_frame.store(0, Ordering::Relaxed);
         shared.fade_frames.store(1000, Ordering::Relaxed);
         shared.fade_active.store(true, Ordering::Relaxed);
-        shared.set_fade_shape(0.7, false);
+        shared.set_fade_shape(0.7, FadeShape::Beat);
 
         // The incoming deck opens its top end early (it is still quiet), while
         // the outgoing presence stays intact until the handoff.
@@ -4874,7 +4932,7 @@ mod tests {
         shared.fade_start_frame.store(0, Ordering::Relaxed);
         shared.fade_frames.store(1000, Ordering::Relaxed);
         shared.fade_active.store(true, Ordering::Relaxed);
-        shared.set_fade_shape(0.5, true);
+        shared.set_fade_shape(0.5, FadeShape::Filter);
 
         // The high-pass only touches the outgoing deck, and only in this mode.
         shared.fade_clock.store(0, Ordering::Relaxed);
@@ -4940,6 +4998,53 @@ mod tests {
         shared.fade_active.store(false, Ordering::Relaxed);
         assert_eq!(shared.deck_gain(0), 0.0);
         assert_eq!(shared.deck_gain(1), 1.0);
+    }
+
+    #[test]
+    fn natural_mix_keeps_both_channels_continuous_through_handoff() {
+        // Run two uncorrelated tones through the actual stereo ring sources.
+        let shared = Arc::new(Shared::new());
+        shared
+            .transport
+            .store(Transport::Paused as u8, Ordering::Relaxed);
+        shared.set_paused(false);
+        shared.set_volume_percent(100.0);
+        shared.fade_active.store(true, Ordering::Relaxed);
+        shared.fade_from_deck.store(0, Ordering::Relaxed);
+        shared.fade_frames.store(3000, Ordering::Relaxed);
+        shared.set_fade_shape(0.5, FadeShape::Natural);
+        let tone = |deck: u8, hz: f32| {
+            let (mut ring, consumer) = Ring::new(8192);
+            let samples: Vec<_> = (0..3200)
+                .flat_map(|i| {
+                    let value = 0.1 * (std::f32::consts::TAU * hz * i as f32 / 1000.0).sin();
+                    [value, value]
+                })
+                .collect();
+            ring.push_slice(&samples);
+            let mut src = source(shared.clone(), &ring, consumer);
+            src.deck = deck;
+            (ring, src)
+        };
+        let (_a, mut out) = tone(0, 70.0_f32);
+        let (_b, mut input) = tone(1, 130.0_f32);
+        for block in 0..30 {
+            let mut power = 0.0;
+            for _ in 0..100 {
+                let left = out.next().unwrap() + input.next().unwrap();
+                let right = out.next().unwrap() + input.next().unwrap();
+                assert!((left - right).abs() < 0.003);
+                power += left * left;
+            }
+            if block > 0 {
+                assert!(
+                    (0.003..0.008).contains(&(power / 100.0)),
+                    "block {block} power {}",
+                    power / 100.0
+                );
+            }
+        }
+        assert!(shared.fade_done.load(Ordering::Acquire));
     }
 
     #[test]

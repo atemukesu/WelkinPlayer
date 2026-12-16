@@ -4,16 +4,17 @@
 -->
 
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, watch, ref, onBeforeUnmount } from "vue";
 import { useI18n } from "vue-i18n";
 import { AudioLines, LoaderCircle, RefreshCw, Sparkles, Trash2, X } from "@lucide/vue";
 import { useProfileStore, tracksForPaths } from "../stores/profile";
 import { usePlayerStore } from "../stores/player";
 import { useSmartTransitionStore, type TrackState } from "../stores/smartTransition";
 import { trackKey } from "../lib/sources";
+import { loadTransitionPlans, type PlaybackTransition } from "../lib/smartTransition";
 import { pushToast } from "../lib/toast";
 
-const props = defineProps<{ playlistId: string; open: boolean }>();
+const props = defineProps<{ playlistId: string; originalKeys: string[]; open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 const profile = useProfileStore();
@@ -242,22 +243,63 @@ function cancelRun() {
   void smart.cancel(props.playlistId);
 }
 
-/** Whether the live queue is exactly this playlist's tracks. */
-function isCurrentQueue(): boolean {
-  const current = playlist.value;
-  if (!current) return false;
-  const playlistKeys = new Set(
-    tracksForPaths(current.tracks, player.tracks).map(trackKey).filter((key): key is string => !!key),
-  );
-  const playing = trackKey(player.currentTrack);
-  if (!playing || !playlistKeys.has(playing)) return false;
-  const queueKeys = player.queue.map(trackKey).filter((key): key is string => !!key);
-  return queueKeys.length > 0 && queueKeys.every((key) => playlistKeys.has(key));
+const pref = computed(() => smart.preferences(props.playlistId));
+const modes = ["natural", "smart", "dj"] as const;
+const live = computed(() => player.playlistId === props.playlistId);
+const plans = ref<PlaybackTransition[]>([]);
+const planError = ref(false);
+const planning = ref(false);
+const order = computed<string[]>((previous) => {
+  if (player.previewing && previous) return previous;
+  const keys = live.value ? player.queueKeys() : pref.value.sort && summary.value
+    ? summary.value.order : props.originalKeys;
+  return keys.length > 1 && live.value && player.repeat === "all" ? [...keys, keys[0]] : keys;
+});
+watch(() => JSON.stringify([props.open, props.playlistId, order.value, pref.value.mode, summary.value?.revision, incomplete.value, busy.value]),
+  async (_, __, onCleanup) => {
+    plans.value = [];
+    planError.value = false;
+    planning.value = false;
+    if (!props.open || busy.value || !summary.value || incomplete.value || order.value.length < 2) return;
+    let valid = true;
+    onCleanup(() => { valid = false; });
+    planning.value = true;
+    try {
+      const result = await loadTransitionPlans(props.playlistId, order.value, pref.value.mode);
+      if (valid) plans.value = result;
+    } catch {
+      if (valid) planError.value = true;
+    } finally {
+      if (valid) planning.value = false;
+    }
+  }, { immediate: true });
+
+const pairs = computed(() => {
+  const byPair = new Map(plans.value.map(plan => [smart.pairKey(plan.from, plan.to), plan]));
+  const titles = new Map(trackRows.value.map(row => [row.key, row.title]));
+  const excluded = new Set(pref.value.excluded);
+  return order.value.slice(1).map((to, i) => {
+    const from = order.value[i];
+    const key = smart.pairKey(from, to);
+    return { key, from: titles.get(from) ?? from, to: titles.get(to) ?? to, plan: byPair.get(key), disabled: excluded.has(key) };
+  });
+});
+const count = computed(() => pairs.value.filter(p => p.plan && !p.disabled).length);
+function stopPreview() {
+  if (player.previewing) void player.previewTransition(null);
+}
+onBeforeUnmount(stopPreview);
+watch(() => props.open, open => { if (!open) stopPreview(); });
+async function audition(plan: PlaybackTransition) {
+  try {
+    await player.previewTransition(plan);
+    if (!props.open) void player.previewTransition(null);
+  } catch { pushToast("warning", t("library.playlists.smart.error")); }
 }
 
 function remove() {
   void smart.remove(props.playlistId).then(() => {
-    if (isCurrentQueue()) void smart.clearPlans();
+    stopPreview();
     pushToast("info", t("library.playlists.smart.removed"));
     emit("close");
   });
@@ -268,8 +310,8 @@ function close() {
 }
 
 watch(
-  () => props.open,
-  (open) => {
+  () => [props.open, props.playlistId] as const,
+  ([open]) => {
     if (!open) return;
     smart.clearError(props.playlistId);
     void smart.ensureListener();
@@ -372,8 +414,20 @@ watch(
               <p class="text-[11px] leading-relaxed text-dim">{{ t("library.playlists.smart.backgroundHint") }}</p>
             </section>
 
-            <!-- Result: just a compact status; the order itself is applied in
-                 the playlist header and needs no preview here. -->
+            <fieldset v-if="!busy" :disabled="player.previewing" class="mb-4 space-y-3">
+              <legend class="mb-2 text-sm font-semibold">{{ t("library.playlists.smart.settings") }}</legend>
+              <label v-if="summary && !incomplete && playlist?.smartTransition?.status === 'ready'" class="flex items-center gap-2 text-sm">
+                <input type="checkbox" :checked="smart.isEnabled(playlistId)" @change="smart.isEnabled(playlistId) ? smart.disable(playlistId) : smart.enable(playlistId)" />
+                {{ t('library.playlists.smart.apply') }}
+              </label>
+              <div class="grid grid-cols-3 gap-1 border border-line bg-surface p-1">
+                <button v-for="mode in modes" :key="mode" type="button" :aria-pressed="pref.mode === mode"
+                  class="px-1 py-2 text-xs font-semibold" :class="pref.mode === mode ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'"
+                  @click="smart.configure(playlistId, { mode })">{{ t('library.playlists.smart.' + mode) }}</button>
+              </div>
+              <p class="text-xs leading-relaxed text-muted">{{ t('library.playlists.smart.' + pref.mode + 'Hint') }}</p>
+              <label class="flex items-center gap-2 text-xs"><input type="checkbox" :checked="pref.sort" @change="smart.configure(playlistId, { sort: !pref.sort })" />{{ t('library.playlists.smart.sort') }}</label>
+            </fieldset>
             <template v-if="summary && !busy">
               <div v-if="incomplete" class="mb-3 border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
                 {{ t("library.playlists.smart.partial", { analyzed: summary.stats.analyzed, total: progress?.total ?? (summary.previousOrder.length || summary.order.length) }) }}
@@ -393,6 +447,31 @@ watch(
                   </p>
                 </div>
               </div>
+              <p v-if="playlist?.smartTransition?.status === 'stale'" class="mt-3 text-xs text-warning">{{ t('library.playlists.smart.badgeStale') }} · {{ t('library.playlists.smart.reanalyze') }}</p>
+              <section v-else-if="!incomplete" class="mt-4 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <strong>{{ t('library.playlists.smart.transitionsTitle') }}</strong>
+                  <span v-if="live" class="text-accent">{{ t('library.playlists.smart.' + smart.liveStatus) }}</span>
+                </div>
+                <button v-if="player.previewing" type="button" class="w-full bg-accent py-2 text-xs font-semibold text-accent-fg" @click="stopPreview">{{ t('library.playlists.smart.stopPreview') }}</button>
+                <p v-if="planError" class="text-xs text-warning">{{ t('library.playlists.smart.error') }}</p>
+                <p v-else-if="planning" class="text-xs text-dim">{{ t('library.playlists.smart.loading') }}</p>
+                <template v-else>
+                  <p class="text-xs text-muted">{{ t('library.playlists.smart.coverage', { count, plain: pairs.length - count }) }}</p>
+                  <ul class="max-h-64 divide-y divide-line overflow-y-auto">
+                    <li v-for="(pair, index) in pairs" :key="index" class="flex items-center gap-3 py-2">
+                      <div class="min-w-0 flex-1 text-xs">
+                        <p class="truncate" :title="pair.from + ' → ' + pair.to">{{ pair.from }} → {{ pair.to }}</p>
+                        <p class="mt-1 text-dim">{{ pair.plan && !pair.disabled ? t('library.playlists.smart.' + pair.plan.technique) + ' · ' + pair.plan.blendSecs.toFixed(1) + ' s' : t('library.playlists.smart.ordinary') }}</p>
+                      </div>
+                      <template v-if="pair.plan">
+                        <button type="button" class="shrink-0 text-xs text-accent disabled:opacity-40" :disabled="player.previewing || pair.disabled" @click="audition(pair.plan)">{{ t('library.playlists.smart.listen') }}</button>
+                        <label class="flex shrink-0 items-center gap-1 text-xs"><input type="checkbox" :disabled="player.previewing" :checked="!pair.disabled" @change="smart.togglePair(playlistId, pair.key)" />{{ t('library.playlists.smart.mix') }}</label>
+                      </template>
+                    </li>
+                  </ul>
+                </template>
+              </section>
             </template>
 
             <div v-if="!busy && !error && !summary" class="grid place-items-center gap-3 border border-dashed border-line px-4 py-12 text-center">
@@ -419,6 +498,7 @@ watch(
                 v-if="!summary || incomplete"
                 type="button"
                 class="ak-clip-tr flex h-9 items-center gap-2 bg-accent px-4 text-xs font-bold text-accent-fg transition-transform hover:scale-[1.02] active:scale-95"
+                :disabled="player.previewing"
                 @click="start"
               >
                 <Sparkles :size="14" />
@@ -438,6 +518,7 @@ watch(
                 class="grid h-9 w-9 place-items-center border border-line text-dim transition-colors hover:border-accent hover:text-accent"
                 :title="t('library.playlists.smart.reanalyze')"
                 :aria-label="t('library.playlists.smart.reanalyze')"
+                :disabled="player.previewing"
                 @click="start"
               >
                 <RefreshCw :size="14" />
@@ -448,6 +529,7 @@ watch(
                 class="ml-auto grid h-9 w-9 place-items-center border border-line text-dim transition-colors hover:border-danger/60 hover:text-danger"
                 :title="t('library.playlists.smart.remove')"
                 :aria-label="t('library.playlists.smart.remove')"
+                :disabled="player.previewing"
                 @click="remove"
               >
                 <Trash2 :size="14" />

@@ -30,6 +30,10 @@ const MAX_PLAYBACK_BYTES: usize = 1024 * 1024;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackState {
+    #[serde(default)]
+    pub playlist_id: Option<String>,
+    #[serde(default)]
+    pub before_sort: Option<Vec<String>>,
     /// Remote path of the track that was playing last.
     pub path: String,
     /// Playback position (seconds) within `path`.
@@ -145,9 +149,21 @@ pub async fn save_playback(
     remote: bool,
     queue: Option<Vec<String>>,
     queue_index: Option<i64>,
+    playlist_id: Option<String>,
+    before_sort: Option<Vec<String>>,
 ) -> Result<(), AppError> {
     let previous = local_get(&app);
     let state = PlaybackState {
+        before_sort: if queue.is_some() {
+            before_sort
+        } else {
+            previous.as_ref().and_then(|s| s.before_sort.clone())
+        },
+        playlist_id: if queue.is_some() {
+            playlist_id
+        } else {
+            previous.as_ref().and_then(|s| s.playlist_id.clone())
+        },
         path,
         position: position.max(0.0),
         updated_at: now_ms(),

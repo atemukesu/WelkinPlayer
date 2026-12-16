@@ -369,7 +369,7 @@ pub fn run() {
             #[cfg(any(desktop, target_os = "android"))]
             playback::commands_context::playback_set_transition_plans,
             #[cfg(any(desktop, target_os = "android"))]
-            playback::commands_context::playback_clear_transition_plans,
+            playback::commands_context::playback_preview_transition,
             commands::desktop_lyric::desktop_lyric_open,
             commands::desktop_lyric::desktop_lyric_close,
             commands::desktop_lyric::desktop_lyric_load,

@@ -51,9 +51,13 @@ pub fn audio_pause(engine: State<Engine>) -> Result<(), AppError> {
 
 /// Seek to an absolute position (seconds).
 #[tauri::command]
-pub fn audio_seek(engine: State<Engine>, position_secs: f64) -> Result<(), AppError> {
+pub fn audio_seek(
+    context: State<crate::playback::context::PlaybackContext>,
+    position_secs: f64,
+) -> Result<(), AppError> {
     log::debug!("playback: audio_seek received {position_secs:.3}s");
-    engine.send(Command::Seek { position_secs })
+    context.seek(position_secs);
+    Ok(())
 }
 
 /// Set the output volume from a percentage (0-100).

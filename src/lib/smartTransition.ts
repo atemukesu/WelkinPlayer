@@ -54,7 +54,10 @@ export interface SmartTrackSummary {
 }
 
 /** Mirrors Rust `AnalysisSummary`. */
+export type MixMode = "natural" | "smart" | "dj";
+
 export interface SmartTransitionSummary {
+  algorithmVersion: number;
   playlistId: string;
   file: string;
   revision: number;
@@ -141,8 +144,8 @@ export function loadSmartTransition(playlistId: string): Promise<SmartTransition
 }
 
 /** Read only the adjacent transition plans for playback scheduling. */
-export function loadTransitionPlans(playlistId: string): Promise<PlaybackTransition[]> {
-  return invoke("smart_transition_plans", { playlistId });
+export function loadTransitionPlans(playlistId: string, order: string[], mode: MixMode): Promise<PlaybackTransition[]> {
+  return invoke("smart_transition_plans", { playlistId, order, mode });
 }
 
 /** Delete a playlist's analysis file locally and remotely. */
