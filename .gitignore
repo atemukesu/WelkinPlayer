@@ -37,3 +37,6 @@ packaging/arch/src/
 .env
 .env.*
 !.env.example
+
+# Local cover images
+/public/covers/
