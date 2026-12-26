@@ -13,6 +13,7 @@ import { initAudio, resumeAt, cancelResumeExcept } from "./lib/audio";
 import { initEqualizer } from "./lib/equalizer";
 import { initEffects } from "./lib/effects";
 import { initLimiter } from "./lib/limiter";
+import { annualAvailable } from "./lib/annual";
 import type { View } from "./lib/app";
 import { albumKey, primaryArtist } from "./lib/grouping";
 import { trackKey } from "./lib/sources";
@@ -85,6 +86,7 @@ import TrackInfoView from "./views/TrackInfoView.vue";
 import SourceConfigView from "./views/SourceConfigView.vue";
 import ThemesView from "./views/ThemesView.vue";
 
+const AnnualView = defineAsyncComponent(() => import("./views/AnnualView.vue"));
 const AmllPlayerView = defineAsyncComponent(() => import("./views/AmllPlayerView.vue"));
 
 const { t, locale } = useI18n();
@@ -104,8 +106,28 @@ const update = useUpdateStore();
 const appearance = useThemeStore();
 const { loadingLibrary, refreshing, friendlyError, loadCachedLibrary, loadRemoteLibrary, refreshLibrary, downloadTrackMetadata } = useLibrary();
 const view = ref<View>(getViewFromHash());
+const showAnnual = ref(annualAvailable());
+let annualTimer: number;
+function refreshAnnual() {
+  window.clearTimeout(annualTimer);
+  const now = new Date();
+  showAnnual.value = annualAvailable(now);
+  if (!showAnnual.value && view.value === "annual") closeOverlay();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  annualTimer = window.setTimeout(refreshAnnual, midnight.getTime() - now.getTime());
+}
+onMounted(() => {
+  refreshAnnual();
+  window.addEventListener("focus", refreshAnnual);
+  document.addEventListener("visibilitychange", refreshAnnual);
+});
+onUnmounted(() => {
+  window.clearTimeout(annualTimer);
+  window.removeEventListener("focus", refreshAnnual);
+  document.removeEventListener("visibilitychange", refreshAnnual);
+});
 /** Views that sit on top of the current page as overlays and must not replace `baseView`. */
-const OVERLAY_VIEWS: ReadonlySet<View> = new Set(["player", "track-info", "lyrics-edit", "track-edit", "sponsor"]);
+const OVERLAY_VIEWS: ReadonlySet<View> = new Set(["player", "track-info", "lyrics-edit", "track-edit", "sponsor", "annual"]);
 const baseView = ref<View>(OVERLAY_VIEWS.has(view.value) ? "library" : view.value);
 const sidebarCollapsed = ref(localStorage.getItem("welkin-sidebar-collapsed") === "1");
 const downloadingTrackId = ref<number | null>(null);
@@ -284,14 +306,14 @@ watch([() => player.queue, () => player.queueIndex], () => {
   playback.recordQueue(player.queueKeys(), player.queueIndex, player.playlistId, player.beforeSort);
 });
 
-function getViewFromHash(): View { const route = window.location.hash.slice(1); return route === "settings" || route === "themes" || route === "sponsor" || route === "player" || route === "tracks" || route === "favorites" || route === "stats" || route === "categories" || route === "artists" || route === "albums" || route === "sources" || route === "source-config" || route === "source-browser" || route === "playlists" || route === "playlist-new" || route === "lyrics-edit" || route === "track-edit" || route === "track-info" || route === "downloading" || route === "downloaded" ? route : "library"; }
+function getViewFromHash(): View { const route = window.location.hash.slice(1); return route === "settings" || route === "themes" || route === "sponsor" || route === "player" || route === "tracks" || route === "favorites" || route === "stats" || (route === "annual" && annualAvailable()) || route === "categories" || route === "artists" || route === "albums" || route === "sources" || route === "source-config" || route === "source-browser" || route === "playlists" || route === "playlist-new" || route === "lyrics-edit" || route === "track-edit" || route === "track-info" || route === "downloading" || route === "downloaded" ? route : "library"; }
 /** Remember which page opened the theme manager so Back returns there. */
 const themeReturnView = ref<View>("settings");
 function openThemeView(from?: View) { const current = from ?? baseView.value; themeReturnView.value = current === "themes" ? "settings" : current; setView("themes"); }
 function closeThemeView() { setView(themeReturnView.value); }
 function setView(nextView: View) { view.value = nextView; window.location.hash = nextView === "library" ? "" : nextView; }
 function clearCollectionFilters() { playlistFilter.value = null; artistFilter.value = null; albumFilter.value = null; sourceFilter.value = null; }
-function navigate(nextView: View) { clearCollectionFilters(); setView(nextView); }
+function navigate(nextView: View) { if (nextView === "annual" && !annualAvailable()) return; clearCollectionFilters(); setView(nextView); }
 /** Open the full-screen player without disturbing the page (and its filters) underneath. */
 function openPlayer() { setView("player"); }
 /** Fold the player away back to the page it was opened over, keeping that page's filters. */
@@ -350,7 +372,7 @@ async function bootstrap() {
   // shows the right one; never let a slow backend stall boot.
   await Promise.race([license.refresh(), new Promise((resolve) => window.setTimeout(resolve, 1500))]);
   booted.value = true;
-  void loadCachedLibrary();
+  if (firstRun) void loadCachedLibrary();
   void checkUpdatesOnBoot();
   if (!firstRun) {
     // The wizard owns the first fetch; returning users refresh silently.
@@ -407,6 +429,7 @@ listen<TransitionStatus>("playback:transition", (event) => {
 
 <template>
   <AmllPlayerView v-if="amllMounted && player.currentTrack" :active="amllActive" :return-view="baseView" @navigate="returnFromPlayer" @closed="amllMounted = false" />
+  <AnnualView v-if="showAnnual && view === 'annual'" :loading="loadingLibrary" @back="closeOverlay" @browse="navigate('tracks')" />
   <Transition name="slide">
     <HtmlLyricsView v-if="view === 'player' && player.currentTrack && customLyricsHtml" :html="customLyricsHtml" :return-view="baseView" @navigate="returnFromPlayer" />
     <PlayerView v-else-if="view === 'player' && player.currentTrack && !lyrics.useAmll" :return-view="baseView" @navigate="returnFromPlayer" @queue="toggleQueue" @open-artist="openArtist" @open-album="openAlbum" />
@@ -422,7 +445,7 @@ listen<TransitionStatus>("playback:transition", (event) => {
       <AppNavigation placement="sidebar" :active-view="baseView" :collapsed="sidebarCollapsed" :active-playlist-id="playlistFilter" :active-artist="artistFilter" :active-album="albumFilter" :active-source="sourceFilter" @navigate="navigate" @toggle="toggleSidebar" @create-playlist="createPlaylist" @open-playlist="openUserPlaylist" />
       <main class="min-w-0 flex-1 overflow-y-auto">
         <Transition name="page" mode="out-in">
-          <LibraryView v-if="baseView === 'library'" key="library" :loading="loadingLibrary" :downloading-track-id="downloadingTrackId" @settings="navigate('settings')" @navigate="navigate" @open-playlist="openUserPlaylist" @download-metadata="downloadMetadata" @edit-lyrics="editLyrics" @edit-info="editInfo" @show-info="showTrackInfo" />
+          <LibraryView v-if="baseView === 'library'" key="library" :show-annual="showAnnual" :loading="loadingLibrary" :downloading-track-id="downloadingTrackId" @settings="navigate('settings')" @navigate="navigate" @open-playlist="openUserPlaylist" @download-metadata="downloadMetadata" @edit-lyrics="editLyrics" @edit-info="editInfo" @show-info="showTrackInfo" />
           <TracksView v-else-if="baseView === 'tracks'" key="tracks" @open-artist="openArtist" @open-album="openAlbum" :playlist-id="playlistFilter" :artist="artistFilter" :album="albumFilter" :source-id="sourceFilter" :loading="loadingLibrary" :refreshing="refreshing" :downloading-track-id="downloadingTrackId" @refresh="refreshLibrary" @edit="editPlaylist" @download-metadata="downloadMetadata" @edit-lyrics="editLyrics" @edit-info="editInfo" @show-info="showTrackInfo" />
           <SourcesView v-else-if="baseView === 'sources' || (baseView === 'source-browser' && !browseSourceId)" key="sources" :loading="loadingLibrary" @open="browseSource" @manage="openSourceConfig('sources')" />
           <SourceBrowserView v-else-if="baseView === 'source-browser' && browseSourceId" key="source-browser" :source-id="browseSourceId" :loading="loadingLibrary" :downloading-track-id="downloadingTrackId" @back="navigate('sources')" @download-metadata="downloadMetadata" @edit-lyrics="editLyrics" @edit-info="editInfo" @show-info="showTrackInfo" @open-artist="openArtist" @open-album="openAlbum" />

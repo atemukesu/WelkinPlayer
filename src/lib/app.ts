@@ -6,7 +6,7 @@
 import type { Component } from "vue";
 import { CircleCheck, Disc3, HardDrive, HardDriveDownload, Heart, LayoutGrid, Library, ListMusic, Mic2, Settings2 } from "@lucide/vue";
 
-export type View = "library" | "tracks" | "favorites" | "stats" | "categories" | "artists" | "albums" | "sources" | "source-browser" | "source-config" | "playlists" | "playlist-new" | "lyrics-edit" | "track-edit" | "track-info" | "downloading" | "downloaded" | "settings" | "themes" | "sponsor" | "player";
+export type View = "library" | "tracks" | "favorites" | "stats" | "annual" | "categories" | "artists" | "albums" | "sources" | "source-browser" | "source-config" | "playlists" | "playlist-new" | "lyrics-edit" | "track-edit" | "track-info" | "downloading" | "downloaded" | "settings" | "themes" | "sponsor" | "player";
 
 // The appearance model lives in `lib/theme.ts`; re-export it here so existing
 // navigation/settings imports keep working.

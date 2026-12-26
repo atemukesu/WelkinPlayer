@@ -23,7 +23,7 @@ use tauri_plugin_store::StoreExt;
 
 use crate::core::error::AppError;
 use crate::data::backend::{backend_for, Backend};
-use crate::data::dav::RemoteEntry;
+use crate::data::dav::{Depth, RemoteEntry};
 use crate::data::metadata::{self, ParsedMetadata, TrackMetadata};
 
 const SETTINGS_FILE: &str = "settings.json";
@@ -354,10 +354,7 @@ pub struct RefreshResult {
     /// Files whose size/mtime changed, so their cached assets were dropped.
     /// Songs that only disappeared from this scan are never listed here.
     pub changed_paths: Vec<String>,
-    /// The fresh scan was not trusted as a complete snapshot, so the on-disk
-    /// cache (and all cached metadata/covers/lyrics) was deliberately left
-    /// untouched. A subsequent refresh that agrees with the smaller result will
-    /// accept it.
+    /// Missing entries were retained because the scan could not confirm deletion.
     pub protected: bool,
     /// Directories that could not be enumerated during this scan.
     pub failed_paths: Vec<String>,
@@ -371,24 +368,9 @@ static REFRESH_LOCK: OnceLock<tauri::async_runtime::Mutex<()>> = OnceLock::new()
 
 /// Append cached entries the fresh scan could not verify, so a transient
 /// failure does not make existing songs vanish from the UI.
-fn extend_with_cached(
-    entries: &mut Vec<RemoteEntry>,
-    cached: &[RemoteEntry],
-    only_under: Option<&[String]>,
-) {
+fn extend_with_cached(entries: &mut Vec<RemoteEntry>, cached: &[RemoteEntry]) {
     let mut known: std::collections::HashSet<String> = entries.iter().map(object_key).collect();
     for previous in cached {
-        if let Some(directories) = only_under {
-            let under_failed = directories.iter().any(|directory| {
-                let directory = directory.trim_matches('/');
-                previous.local_path == directory
-                    || (previous.local_path.starts_with(directory)
-                        && previous.local_path.as_bytes().get(directory.len()) == Some(&b'/'))
-            });
-            if !under_failed {
-                continue;
-            }
-        }
         if known.insert(object_key(previous)) {
             entries.push(previous.clone());
         }
@@ -429,12 +411,8 @@ fn changed_asset_paths(entries: &[RemoteEntry], cached: &[RemoteEntry]) -> Vec<S
 
 /// Re-list a source immediately, comparing it with the cache by hash.
 ///
-/// The cache is only replaced by a *complete* scan that does not look like a
-/// partial response. When a scan is incomplete or shrinks suspiciously, the
-/// fresh entries are still returned for display (plus anything the cache says
-/// lives under a directory that failed), but no cache file or cached asset is
-/// touched. A suspicious shrink is remembered and accepted once a second scan
-/// agrees, so a real deletion still propagates.
+/// Persist discoveries even when a directory fails. Never infer a WebDAV
+/// deletion from the total count, since additions can mask omissions.
 #[tauri::command]
 pub async fn refresh_source_library(
     app: AppHandle,
@@ -452,7 +430,6 @@ pub async fn refresh_source_library(
     let mut entries = dedupe_entries(listing.entries);
 
     let dir = resolve_cache_dir(&app);
-    let new_hash = listing_hash(&entries);
     let old_hash = std::fs::read_to_string(library_hash_file(&dir, &source_id))
         .ok()
         .map(|value| value.trim().to_string());
@@ -462,7 +439,6 @@ pub async fn refresh_source_library(
     // cover, and lyrics. Songs that a short scan failed to report keep their
     // assets and are served from disk when they reappear.
     let changed_paths = changed_asset_paths(&entries, &old_entries);
-    let changed = old_hash.as_deref() != Some(new_hash.as_str());
 
     let pending_file = library_pending_file(&dir, &source_id);
     let mut protected = false;
@@ -471,6 +447,47 @@ pub async fn refresh_source_library(
     if incomplete {
         protected = true;
         warning = Some("incomplete".to_string());
+        extend_with_cached(&mut entries, &old_entries);
+        let _ = std::fs::remove_file(&pending_file);
+    } else if let Backend::Webdav(client) = &backend {
+        let seen: std::collections::HashSet<_> = entries.iter().map(object_key).collect();
+        let missing: Vec<_> = old_entries
+            .iter()
+            .filter(|entry| !seen.contains(&object_key(entry)))
+            .cloned()
+            .collect();
+        if !missing.is_empty() {
+            // Require two consecutive omissions AND a direct 404 for each file.
+            let previous = std::fs::read(&pending_file)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Vec<RemoteEntry>>(&bytes).ok())
+                .map(|rows| {
+                    rows.iter()
+                        .map(object_key)
+                        .collect::<std::collections::HashSet<_>>()
+                });
+            let mut keep = Vec::new();
+            for entry in missing {
+                let repeated = previous
+                    .as_ref()
+                    .is_some_and(|paths| !paths.contains(&object_key(&entry)));
+                if repeated
+                    && matches!(
+                        client.propfind(&entry.path, Depth::Zero).await,
+                        Err(AppError::WebdavNotFound(_))
+                    )
+                {
+                    continue;
+                }
+                keep.push(entry);
+            }
+            if !keep.is_empty() {
+                write_atomic(&pending_file, &serde_json::to_vec(&entries)?)?;
+                extend_with_cached(&mut entries, &keep);
+                protected = true;
+                warning = Some("shrink".to_string());
+            }
+        }
     } else if is_suspicious_shrink(old_entries.len(), entries.len()) {
         // A single short scan is not enough evidence to delete most of a
         // library. Only accept the smaller snapshot when an independent scan
@@ -494,15 +511,11 @@ pub async fn refresh_source_library(
             protected = true;
             warning = Some("shrink".to_string());
             write_atomic(&pending_file, &serde_json::to_vec(&entries)?)?;
+            extend_with_cached(&mut entries, &old_entries);
         }
     }
 
     if protected {
-        // Keep the songs the cache knows about under directories this scan
-        // could not read (or the whole old list when the shrink is unconfirmed)
-        // so the UI does not temporarily lose them.
-        let only_under = (warning.as_deref() == Some("incomplete")).then_some(&failed_paths[..]);
-        extend_with_cached(&mut entries, &old_entries, only_under);
         log::warn!(
             "keeping library cache for source {source_id}: {} files shown \
              (cache {}), failed={} warning={:?}",
@@ -511,19 +524,12 @@ pub async fn refresh_source_library(
             failed_paths.len(),
             warning
         );
-        return Ok(RefreshResult {
-            entries,
-            changed,
-            // Never invalidate cached assets from an untrusted scan.
-            changed_paths: Vec::new(),
-            protected,
-            failed_paths,
-            warning,
-        });
+    } else {
+        let _ = std::fs::remove_file(&pending_file);
     }
 
-    let _ = std::fs::remove_file(&pending_file);
-
+    let new_hash = listing_hash(&entries);
+    let changed = old_hash.as_deref() != Some(new_hash.as_str());
     if changed {
         for path in &changed_paths {
             invalidate_track_assets(&app, &source_id, path);
@@ -543,9 +549,9 @@ pub async fn refresh_source_library(
         entries,
         changed,
         changed_paths,
-        protected: false,
-        failed_paths: Vec::new(),
-        warning: None,
+        protected,
+        failed_paths,
+        warning,
     })
 }
 

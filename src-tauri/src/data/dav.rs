@@ -50,7 +50,7 @@ pub fn etag_from_revision(revision: &str) -> Option<&str> {
 /// Kept deliberately small: a large library must still list reliably, and many
 /// cheap NAS / reverse-proxy WebDAV servers start returning per-entry errors or
 /// 429s when a walker opens eight requests at once.
-const LIST_CONCURRENCY: usize = 3;
+const LIST_CONCURRENCY: usize = 2;
 
 /// Extra attempts after the first failure for a transient PROPFIND error.
 const LIST_RETRIES: usize = 3;
@@ -537,7 +537,49 @@ impl WebDavClient {
         Ok(entries)
     }
 
-    /// Recursively list audio files under `root` (one PROPFIND per directory).
+    // A successful PROPFIND can still omit arbitrary siblings. Merge before
+    // descending so a folder seen on just one pass is also walked.
+    async fn scan_directory(&self, path: &str) -> Result<(Vec<RemoteEntry>, bool), AppError> {
+        let mut found = std::collections::BTreeMap::new();
+        let mut had_listing = false;
+        for pass in 0..=LIST_RETRIES {
+            let rows = match self.list_directory(path).await {
+                Ok(rows) => rows,
+                Err(AppError::Xml(_)) if pass < LIST_RETRIES => {
+                    sleep(RETRY_BASE_DELAY).await;
+                    continue;
+                }
+                Err(error) if had_listing => {
+                    log::warn!("WebDAV could not recheck '{path}': {error}");
+                    break;
+                }
+                Err(error) => return Err(error),
+            };
+            let previous = found.len();
+            let mut current = HashSet::new();
+            for row in rows {
+                let key = row.local_path.clone();
+                current.insert(key.clone());
+                match found.entry(key) {
+                    std::collections::btree_map::Entry::Vacant(slot) => {
+                        slot.insert(row);
+                    }
+                    std::collections::btree_map::Entry::Occupied(mut slot) => {
+                        if row.is_dir || (!slot.get().is_dir && !row.type_unknown) {
+                            slot.insert(row);
+                        }
+                    }
+                }
+            }
+            if had_listing && previous == found.len() && current.len() == previous {
+                return Ok((found.into_values().collect(), true));
+            }
+            had_listing = true;
+        }
+        Ok((found.into_values().collect(), false))
+    }
+
+    /// Recursively list audio files under `root`.
     ///
     /// The walk is level-by-level with a small bounded concurrency. Each
     /// directory is attempted with retries; if it still cannot be listed, its
@@ -571,7 +613,7 @@ impl WebDavClient {
             let directory_batch = std::mem::take(&mut frontier);
             let listings = stream::iter(directory_batch)
                 .map(|directory| async move {
-                    let result = self.list_directory(&directory.path).await;
+                    let result = self.scan_directory(&directory.path).await;
                     (directory, result)
                 })
                 .buffer_unordered(LIST_CONCURRENCY)
@@ -583,7 +625,12 @@ impl WebDavClient {
 
             for (directory, result) in listings {
                 let entries = match result {
-                    Ok(entries) => entries,
+                    Ok((entries, stable)) => {
+                        if !stable {
+                            failed_paths.push(directory.key.clone());
+                        }
+                        entries
+                    }
                     Err(error) => {
                         if directory.key == root_key {
                             // The root itself is unusable; there is nothing
@@ -936,6 +983,7 @@ fn parse_raw(xml: &str) -> Result<Vec<RawEntry>, AppError> {
     reader.config_mut().trim_text(true);
 
     let mut entries = Vec::new();
+    let mut closed_multistatus = false;
     let mut current: Option<RawEntry> = None;
     let mut pending = PropValues::default();
     let mut in_prop = false;
@@ -973,6 +1021,9 @@ fn parse_raw(xml: &str) -> Result<Vec<RawEntry>, AppError> {
                 tag = name;
             }
             Event::Empty(element) => {
+                if local_name(&element) == "multistatus" {
+                    closed_multistatus = true;
+                }
                 if in_prop {
                     match local_name(&element).as_str() {
                         "collection" => pending.is_dir = true,
@@ -1013,6 +1064,7 @@ fn parse_raw(xml: &str) -> Result<Vec<RawEntry>, AppError> {
             }
             Event::End(element) => {
                 match end_local_name(&element).as_str() {
+                    "multistatus" => closed_multistatus = true,
                     "response" => {
                         if let Some(mut entry) = current.take() {
                             // A collection is usually reported with a trailing
@@ -1056,7 +1108,8 @@ fn parse_raw(xml: &str) -> Result<Vec<RawEntry>, AppError> {
                 }
                 tag.clear();
             }
-            Event::Eof => break,
+            Event::Eof if closed_multistatus => break,
+            Event::Eof => return Err(AppError::Xml("Incomplete WebDAV multistatus".into())),
             _ => {}
         }
     }

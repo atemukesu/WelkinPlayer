@@ -8,6 +8,7 @@ import { defineStore } from "pinia";
 import { invoke } from "../api";
 import {
   createDefaultProfile,
+  countPlay,
   createId,
   parseProfile,
 } from "../lib/profile";
@@ -122,12 +123,18 @@ export const useProfileStore = defineStore("profile", () => {
     value.favorites = value.favorites.map(migrate);
     value.disabledLyrics = value.disabledLyrics.map(migrate);
     value.recent = value.recent.map(migrate);
-    const playCounts: Record<string, number> = {};
-    for (const [key, count] of Object.entries(value.playCounts)) {
-      const next = migrate(key);
-      playCounts[next] = (playCounts[next] ?? 0) + count;
+    function migrateCounts(counts: Record<string, number>) {
+      const result: Record<string, number> = {};
+      for (const [key, count] of Object.entries(counts)) {
+        const next = migrate(key);
+        result[next] = (result[next] ?? 0) + count;
+      }
+      return result;
     }
-    value.playCounts = playCounts;
+    value.playCounts = migrateCounts(value.playCounts);
+    for (const [month, counts] of Object.entries(value.monthlyPlays ?? {})) {
+      value.monthlyPlays![month] = migrateCounts(counts);
+    }
     value.playlists = value.playlists.map((playlist) => {
       const tracks = playlist.tracks.map(migrate);
       let addedAt = playlist.addedAt;
@@ -543,9 +550,11 @@ export const useProfileStore = defineStore("profile", () => {
   function recordPlay(path: string | undefined) {
     if (!path) return;
     path = profileKey(path);
-    profile.value.playCounts[path] = (profile.value.playCounts[path] ?? 0) + 1;
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    countPlay(profile.value, path, month);
     profile.value.recent = [path, ...profile.value.recent.filter((item) => item !== path)].slice(0, RECENT_LIMIT);
-    enqueue({ type: "recordPlay", key: path });
+    enqueue({ type: "recordPlay", key: path, month });
     scheduleSave();
   }
 

@@ -79,6 +79,8 @@ export interface Profile {
   nickname: string;
   /** Remote track path -> number of times playback started. */
   playCounts: Record<string, number>;
+  /** Local YYYY-MM at playback time. Legacy plays have no known date. */
+  monthlyPlays?: Record<string, Record<string, number>>;
   /** Remote track paths the user marked as favorite. */
   favorites: string[];
   /** Remote track paths whose lyrics are intentionally suppressed. */
@@ -101,6 +103,14 @@ export interface Profile {
 }
 
 export const PROFILE_VERSION = 3;
+
+export function countPlay(profile: Profile, key: string, month?: string) {
+  profile.playCounts[key] = (profile.playCounts[key] ?? 0) + 1;
+  if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+  const months = profile.monthlyPlays ??= {};
+  const counts = months[month] ??= {};
+  counts[key] = (counts[key] ?? 0) + 1;
+}
 
 export function createDefaultProfile(): Profile {
   return {
@@ -154,12 +164,22 @@ export function parseProfile(raw: string | null | undefined, fallback: Profile):
   }
   if (!isRecord(data)) return fallback;
 
-  const playCounts: Record<string, number> = {};
-  if (isRecord(data.playCounts)) {
-    for (const [key, value] of Object.entries(data.playCounts)) {
-      if (typeof value === "number" && Number.isFinite(value) && value > 0) {
-        playCounts[key] = Math.floor(value);
+  function parseCounts(raw: unknown) {
+    const counts: Record<string, number> = {};
+    if (isRecord(raw)) {
+      for (const [key, value] of Object.entries(raw)) {
+        if (typeof value === "number" && Number.isFinite(value) && value >= 1) {
+          counts[key] = Math.floor(value);
+        }
       }
+    }
+    return counts;
+  }
+  const playCounts = parseCounts(data.playCounts);
+  const monthlyPlays: NonNullable<Profile["monthlyPlays"]> = {};
+  if (isRecord(data.monthlyPlays)) {
+    for (const [month, counts] of Object.entries(data.monthlyPlays)) {
+      if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) monthlyPlays[month] = parseCounts(counts);
     }
   }
 
@@ -205,6 +225,7 @@ export function parseProfile(raw: string | null | undefined, fallback: Profile):
     initialized: data.initialized === true,
     nickname: typeof data.nickname === "string" ? data.nickname : fallback.nickname,
     playCounts,
+    monthlyPlays,
     favorites,
     disabledLyrics,
     recent,

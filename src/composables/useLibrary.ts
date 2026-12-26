@@ -216,7 +216,7 @@ export function useLibrary() {
         const entries = await invoke<RemoteEntry[]>("load_library_cache", { sourceId: source.id }).catch(() => []);
         if (entries.length > 0) groups.push({ source, entries });
       }
-      if (groups.length > 0) showTracks(groups);
+      if (groups.length > 0 && player.tracks.length === 0) showTracks(groups);
     } finally { loadingLibrary.value = false; }
   }
 
@@ -234,7 +234,7 @@ export function useLibrary() {
         const result = await invoke<RefreshResult>("refresh_source_library", { sourceId: source.id });
         changed = changed || result.changed;
         protectedResult = protectedResult || result.protected;
-        if (result.protected) warning = result.warning;
+        if (result.protected && warning !== "incomplete") warning = result.warning;
         groups.push({ source, entries: result.entries });
         for (const path of result.changedPaths) invalidate.add(`${source.id}::${path}`);
       } catch (error) {
@@ -253,7 +253,7 @@ export function useLibrary() {
     else if (warning && !options?.silent) {
       pushToast("info", t(warning === "incomplete" ? "library.partialListing" : "library.cacheProtected"));
     }
-    return { changed, any: true, protected: protectedResult };
+    return { changed, any: true, protected: protectedResult || !!anyError };
   }
 
   async function loadRemoteLibrary(options?: { silent?: boolean }) {
@@ -270,9 +270,9 @@ export function useLibrary() {
     if (!sources.hasSources) return;
     refreshing.value = true;
     try {
-      const { changed, protected: wasProtected } = await refreshAll();
+      const { changed, any, protected: wasProtected } = await refreshAll();
       // A protected refresh already showed why the cache was kept.
-      if (!wasProtected) pushToast(changed ? "success" : "info", changed ? t("library.refreshed") : t("library.unchanged"));
+      if (any && !wasProtected) pushToast(changed ? "success" : "info", changed ? t("library.refreshed") : t("library.unchanged"));
     } finally {
       refreshing.value = false;
     }

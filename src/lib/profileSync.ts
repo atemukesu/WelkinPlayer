@@ -14,6 +14,7 @@
  */
 
 import type { Playlist, Profile, SmartTransitionMeta } from "./profile";
+import { countPlay } from "./profile";
 
 /** A mutable subset of playlist fields, matching `updatePlaylist`. */
 export interface PlaylistPatch {
@@ -35,7 +36,7 @@ export interface PlaylistPatch {
 export type ProfileOp =
   | { type: "setNickname"; value: string }
   | { type: "setInitialized"; value: boolean }
-  | { type: "recordPlay"; key: string }
+  | { type: "recordPlay"; key: string; month?: string }
   | { type: "setFavorite"; key: string; value: boolean }
   | { type: "setLyricsDisabled"; key: string; value: boolean }
   | { type: "clearLegacyPlayback" }
@@ -149,7 +150,7 @@ export function replayProfileOps(
         break;
       }
       case "recordPlay": {
-        profile.playCounts[op.key] = (profile.playCounts[op.key] ?? 0) + 1;
+        countPlay(profile, op.key, op.month);
         profile.recent = [
           op.key,
           ...profile.recent.filter((item) => item !== op.key),
