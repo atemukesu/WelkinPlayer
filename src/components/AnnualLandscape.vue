@@ -67,14 +67,12 @@ const ranges = [
 </template>
 
 <style scoped>
-.landscape { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; transition:filter 1.1s }
+.landscape { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
 @media (prefers-reduced-motion:no-preference) {
-  .sun { transition:transform 1.2s ease-in-out }
   .flock { animation:glide 32s ease-in-out infinite alternate }
   .boat { animation:sail 26s ease-in-out infinite alternate }
   .glimmer { animation:ripple 3s ease-in-out infinite alternate }
 }
-.sun { transform:translateY(var(--sun-height,0px)) }
 @keyframes sail { to { transform:translate(76px,4px) } }
 @keyframes glide { to { transform:translate(165px,-60px) } }
 @keyframes ripple { to { transform:translateX(9px); opacity:.6 } }

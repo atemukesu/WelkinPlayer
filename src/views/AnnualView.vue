@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowRight, Play, RotateCcw, ListMusic, AudioLines } from "@
 import { useI18n } from "vue-i18n";
 import { usePlayerStore, type Track } from "../stores/player";
 import { profileKeyForTrack, useProfileStore } from "../stores/profile";
+import AnnualJourney from "../components/AnnualJourney.vue";
 import AnnualLandscape from "../components/AnnualLandscape.vue";
 import { initial, pad } from "../lib/format";
 import { albumKey, groupKeys, isUnknownGroup } from "../lib/grouping";
@@ -29,35 +30,13 @@ const library = computed(() => {
 
 const report = computed(() => {
   const totals = new Map<Track, number>();
-  const months = Array<number>(12).fill(0);
-  const leaders: Array<{ track: Track; count: number } | undefined> = [];
-  const presence = new Map<Track, number[]>();
+  // The release window only controls visibility. All library plays count.
   let plays = 0;
-  months.forEach((_, index) => {
-    const counts = profile.profile.monthlyPlays?.["2026-" + pad(index + 1)] ?? {};
-    for (const [key, count] of Object.entries(counts)) {
-      const track = library.value.get(key);
-      if (!track) continue;
-      totals.set(track, (totals.get(track) ?? 0) + count);
+  for (const [key, track] of library.value) {
+    const count = profile.profile.playCounts[key] ?? 0;
+    if (count > 0) {
+      totals.set(track, count);
       plays += count;
-      months[index] += count;
-      if (count > (leaders[index]?.count ?? 0)) leaders[index] = { track, count };
-      const dates = presence.get(track) ?? [];
-      dates.push(index);
-      presence.set(track, dates);
-    }
-  });
-
-  // Older profiles only have lifetime counts. Keep the monthly charts empty
-  // instead of assigning those plays to an arbitrary month.
-  const dated = plays > 0;
-  if (!dated) {
-    for (const [key, track] of library.value) {
-      const count = profile.profile.playCounts[key] ?? 0;
-      if (count > 0) {
-        totals.set(track, count);
-        plays += count;
-      }
     }
   }
   const collectionOnly = !plays && library.value.size > 0;
@@ -84,30 +63,20 @@ const report = computed(() => {
   const names = [...artists].sort((a, b) => b[1] - a[1]);
   const ranked = [...totals].sort((a, b) => b[1] - a[1]);
   const records = [...albums.values()].sort((a, b) => b.plays - a.plays);
-  const companion = ranked.map(([track]) => ({ track, dates: presence.get(track) ?? [] }))
-    .sort((a, b) => b.dates.length - a.dates.length)[0];
   const liked = new Set(profile.favorites.map(key => library.value.get(key)));
   const hearts = ranked.filter(([track]) => liked.has(track));
   return {
-    dated, collectionOnly, months, leaders, companion, peak: Math.max(...months), plays, tracks: totals.size,
+    collectionOnly, plays, tracks: totals.size,
     artist: names[0], names, records, repeated, hearts, top: ranked.slice(0, 5),
   };
 });
-function monthName(index: number) {
-  return new Intl.DateTimeFormat(locale.value, { month: "long" }).format(new Date(2000, index, 1));
-}
-const peakIndex = computed(() => report.value.months.indexOf(report.value.peak));
-const selectedMonth = ref<number>();
-const monthIndex = computed(() => selectedMonth.value ?? peakIndex.value);
-const leader = computed(() => report.value.leaders[monthIndex.value]);
-const activeMonths = computed(() => report.value.months.filter(Boolean).length);
 const replayShare = computed(() => new Intl.NumberFormat(locale.value, { style: "percent", maximumFractionDigits: 1 })
   .format((report.value.plays - report.value.tracks) / report.value.plays));
 const content = ref<HTMLElement>();
 const step = ref(0);
 const pages = computed(() => {
   const list = ["intro"];
-  if (!report.value.dated && library.value.size) list.push("collection");
+  if (library.value.size) list.push("collection");
   if (report.value.collectionOnly) {
     if (report.value.names.length) list.push("lineup");
     if (report.value.records.length) list.push("album");
@@ -115,9 +84,7 @@ const pages = computed(() => {
   }
   if (report.value.plays) {
     list.push("plays");
-    if (activeMonths.value > 1) list.push("month", "timeline");
     if (report.value.repeated && report.value.tracks > 1) list.push("repeat");
-    if (report.value.companion.dates.length > 1) list.push("companion");
     if (report.value.artist) list.push("artist");
     if (report.value.names.length > 1) list.push("lineup");
     if (report.value.records.length) list.push("album");
@@ -127,6 +94,15 @@ const pages = computed(() => {
   return list;
 });
 const page = computed(() => pages.value[step.value]);
+const scene = computed(() => {
+  switch (page.value) {
+    case "intro": return "lake";
+    case "collection": case "plays": case "repeat": return "rail";
+    case "artist": case "lineup": case "album": return "city";
+    case "recap": return "beacon";
+    default: return "studio";
+  }
+});
 const favorite = computed(() => report.value.top[0]?.[0]);
 const artistTrack = computed(() => report.value.top.find(([track]) =>
   groupKeys(track, "artists").includes(report.value.artist?.[0]))?.[0]);
@@ -147,16 +123,63 @@ function onKey(event: KeyboardEvent) {
   if (event.key === "ArrowLeft") move(-1);
   if (event.key === "ArrowRight") move(1);
 }
-let startX = 0;
-let startY = 0;
+function atEdge(el: HTMLElement, direction: number) {
+  return direction > 0
+    ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2
+    : el.scrollTop <= 2;
+}
+
+// Keep a trackpad gesture (including its momentum) on a single page.
+let lastWheel = -Infinity;
+let wheelDistance = 0;
+let wheelMode: "pending" | "scroll" | "turned" = "pending";
+function onWheel(event: WheelEvent) {
+  const el = content.value;
+  if (!el || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement) return;
+  const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+  const delta = horizontal ? event.deltaX : event.deltaY;
+  if (!delta) return;
+  if (event.timeStamp - lastWheel > 180) {
+    wheelDistance = 0;
+    wheelMode = !horizontal && !atEdge(el, delta) ? "scroll" : "pending";
+  }
+  lastWheel = event.timeStamp;
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientHeight : 1;
+  if (wheelMode === "scroll") {
+    if (!el.contains(event.target as Node)) el.scrollTop += event.deltaY * unit;
+    return;
+  }
+  event.preventDefault();
+  if (wheelMode === "turned") return;
+  wheelDistance += delta * unit;
+  if (Math.abs(wheelDistance) >= 36) {
+    wheelMode = "turned";
+    move(Math.sign(wheelDistance));
+  }
+}
+
+let swipe: { x: number; y: number; top: boolean; bottom: boolean } | null = null;
 function touchStart(event: TouchEvent) {
-  startX = event.touches[0].clientX;
-  startY = event.touches[0].clientY;
+  const el = content.value;
+  if (!el || event.touches.length !== 1) {
+    swipe = null;
+    return;
+  }
+  const { clientX: x, clientY: y } = event.touches[0];
+  swipe = { x, y, top: atEdge(el, -1), bottom: atEdge(el, 1) };
 }
 function touchEnd(event: TouchEvent) {
-  const dx = event.changedTouches[0].clientX - startX;
-  const dy = event.changedTouches[0].clientY - startY;
-  if (Math.abs(dx) > Math.max(50, Math.abs(dy))) move(dx < 0 ? 1 : -1);
+  const start = swipe;
+  swipe = null;
+  if (!start || event.touches.length) return;
+  const dx = start.x - event.changedTouches[0].clientX;
+  const dy = start.y - event.changedTouches[0].clientY;
+  const horizontal = Math.abs(dx) > Math.abs(dy);
+  const distance = horizontal ? dx : dy;
+  if (Math.abs(distance) < 50) return;
+  if (!horizontal && !(dy > 0 ? start.bottom : start.top)) return;
+  if (event.cancelable) event.preventDefault();
+  move(Math.sign(distance));
 }
 function play(track: Track) {
   player.playInQueue(report.value.top.map(([item]) => item), track);
@@ -165,68 +188,47 @@ function play(track: Track) {
 </script>
 
 <template>
-  <div class="yearbook" :class="page" :aria-label="t('annual.title')">
+  <div class="yearbook" :class="page" :aria-label="t('annual.title')" @wheel="onWheel">
     <div class="vista" aria-hidden="true">
-      <AnnualLandscape />
+      <Transition name="journey">
+        <AnnualLandscape v-if="scene === 'lake'" key="lake" />
+        <AnnualJourney v-else :key="scene" :scene="scene" />
+      </Transition>
     </div>
     <header>
       <button class="back" @click="emit('back')"><ArrowLeft :size="17"/>{{ t("annual.close") }}</button>
       <span class="brand"><AudioLines :size="20"/> WELKIN</span>
-      <span class="scope">{{ report.dated ? "2026" : t(report.collectionOnly ? "annual.collection" : "annual.all") }}</span>
+      <span class="scope">{{ t(report.collectionOnly ? "annual.collection" : "annual.all") }}</span>
     </header>
-    <main ref="content" @touchstart.passive="touchStart" @touchend.passive="touchEnd" aria-live="polite">
+    <main ref="content" @touchstart.passive="touchStart" @touchend="touchEnd" @touchcancel="swipe = null" aria-live="polite">
       <section :key="page">
         <div class="chapter">{{ pad(step + 1) }} <i></i> {{ t("annual.chapters." + page) }}</div>
         <template v-if="page === 'intro'">
           <p v-if="profile.nickname" class="nickname">{{ profile.nickname }}</p>
           <h1>2026</h1>
           <h2>{{ t("annual.title") }}</h2>
-          <p>{{ !library.size ? t(loading ? "library.loading" : "annual.empty") : t(report.dated ? "annual.intro" : "annual.archive") }}</p>
+          <p>{{ !library.size ? t(loading ? "library.loading" : "annual.empty") : t("annual.archive") }}</p>
           <button v-if="library.size || !loading" class="action ak-clip-tr" @click="library.size ? move(1) : emit('browse')">
             {{ t(library.size ? "annual.start" : "annual.browse") }} <ArrowRight :size="20"/>
           </button>
-          <small v-if="!report.collectionOnly && library.size">{{ t(report.dated ? "annual.note" : "annual.lifetime") }}</small>
+          <small v-if="!report.collectionOnly && library.size">{{ t("annual.lifetime") }}</small>
         </template>
         <template v-else-if="page === 'collection'">
           <h2>{{ t("annual.collection") }}</h2>
           <h1>{{ library.size.toLocaleString(locale) }}</h1>
-          <p>{{ t("annual.shelf", {count:library.size}) }}</p>
+          <p v-if="report.collectionOnly">{{ t("annual.shelf", {count:library.size}) }}</p>
+          <p v-else-if="library.size === report.tracks">{{ t("annual.complete") }}</p>
+          <p v-else>{{ t("annual.coverage", {played:report.tracks, left:library.size - report.tracks}) }}</p>
         </template>
         <template v-else-if="page === 'plays'">
           <h2>{{ t("annual.plays") }}</h2>
           <h1>{{ report.plays.toLocaleString(locale) }}</h1>
           <p>{{ t("annual.variety", {count: report.tracks}) }}</p>
         </template>
-        <template v-else-if="page === 'month'">
-          <h2>{{ t("annual.peak") }}</h2>
-          <h1>{{ monthName(peakIndex) }}</h1>
-          <p>{{ t("annual.monthly", {count: report.peak}) }}</p>
-        </template>
-        <template v-else-if="page === 'timeline'">
-          <h2>{{ t("annual.timeline", {count: activeMonths}) }}</h2>
-          <div class="bars">
-            <button v-for="(count, i) in report.months" :key="i" :disabled="!count"
-              :aria-pressed="i === monthIndex" :aria-label="monthName(i)" @click="selectedMonth = i">
-              <i :style="{height: (count / report.peak * 90) + '%', '--i':i}"></i>{{ pad(i+1) }}
-            </button>
-          </div>
-          <div v-if="leader" :key="monthIndex" class="detail">
-            {{ monthName(monthIndex) }} · {{ report.months[monthIndex] }} {{ t("stats.unit") }}
-            <p>{{ t("annual.leader", {song:leader.track.title, count:leader.count}) }}</p>
-          </div>
-        </template>
         <template v-else-if="page === 'repeat'">
           <h2>{{ t("annual.repeat") }}</h2>
           <h1>{{ replayShare }}</h1>
           <p>{{ t("annual.returned", {count:report.repeated, plays:report.plays - report.tracks}) }}</p>
-        </template>
-        <template v-else-if="page === 'companion'">
-          <h2>{{ t("annual.companion") }}</h2>
-          <h1>{{ report.companion.track.title }}</h1>
-          <div class="months">
-            <span v-for="i in 12" :key="i" :class="{active:report.companion.dates.includes(i-1)}">{{ pad(i) }}</span>
-          </div>
-          <p>{{ t("annual.follow", {count: report.companion.dates.length}) }}</p>
         </template>
         <template v-else-if="page === 'artist' && report.artist">
           <h2>{{ t("annual.artist") }}</h2>
@@ -236,21 +238,25 @@ function play(track: Track) {
         </template>
         <template v-else-if="page === 'lineup'">
           <h2>{{ t(report.collectionOnly ? "annual.byArtist" : "annual.lineup", {count:report.names.length}) }}</h2>
-          <ol class="ranking">
+          <ol class="bill">
             <li v-for="([name, count], i) in report.names.slice(0,5)" :key="name" :style="{'--i':i}">
-              <b>{{ pad(i+1) }}</b><strong>{{ name }}</strong>{{ count }} {{ t(report.collectionOnly ? "annual.songs" : "stats.unit") }}
+              <b>{{ pad(i+1) }}</b>
+              <strong :class="{ lengthy: name.length > 12 }">{{ name }}</strong>
+              <span>{{ count }} {{ t(report.collectionOnly ? "annual.songs" : "stats.unit") }}</span>
             </li>
           </ol>
         </template>
         <template v-else-if="page === 'album'">
           <h2>{{ t(report.collectionOnly ? "annual.byAlbum" : "annual.albums", {count:report.records.length}) }}</h2>
-          <ol class="ranking">
-            <li v-for="(album, i) in report.records.slice(0,5)" :key="album.title" v-request-meta="album.songs[0]" :style="{'--i':i}">
-              <span class="tile" :style="{backgroundColor:album.songs[0].color}">
+          <ol class="jackets">
+            <li v-for="(album, i) in report.records.slice(0,5)" :key="album.title" v-request-meta="album.songs[0]" :style="{'--i':i}" tabindex="0">
+              <span class="art" :style="{backgroundColor:album.songs[0].color}">
                 <img v-if="album.songs[0].cover" :src="album.songs[0].cover" alt="" />
-                <template v-else>{{ pad(i+1) }}</template>
+                <span v-else>{{ initial({title:album.title}) }}</span>
               </span>
-              <strong>{{ album.title }}</strong>{{ album.plays }} {{ t(report.collectionOnly ? "annual.songs" : "stats.unit") }}
+              <b>{{ pad(i+1) }}</b>
+              <strong :title="album.title">{{ album.title }}</strong>
+              <span>{{ album.plays }} {{ t(report.collectionOnly ? "annual.songs" : "stats.unit") }}</span>
             </li>
           </ol>
         </template>
@@ -271,14 +277,14 @@ function play(track: Track) {
         <template v-else-if="page === 'playlist' && favorite">
           <h2>{{ t("annual.tracks") }}</h2>
           <div class="list">
-            <button v-for="([track, count], i) in report.top" :key="track.id" v-request-meta="track" @click="play(track)" :style="{'--i':i}">
+            <button v-for="([track, count], i) in report.top" :key="track.id" v-request-meta="track" @click="play(track)" :style="{'--i':i}" :title="track.title">
               <b>{{ pad(i+1) }}</b>
               <span class="tile" :style="{backgroundColor:track.color}">
                 <img v-if="track.cover" :src="track.cover" alt=""/>
                 <template v-else>{{ initial(track) }}</template>
               </span>
               <span class="grid min-w-0 flex-1"><strong class="truncate">{{ track.title }}</strong><span class="truncate text-xs">{{ track.artist }}</span></span>
-              <template v-if="!report.collectionOnly">{{ count }} {{ t("stats.unit") }}</template>
+              <span v-if="!report.collectionOnly" class="times">{{ count }} {{ t("stats.unit") }}</span>
             </button>
           </div>
           <button class="action ak-clip-tr" @click="play(favorite)"><Play :size="18" />{{ t("annual.replay") }}</button>
@@ -306,11 +312,9 @@ function play(track: Track) {
         </select>
       </label>
       <div class="folio">{{ pad(step+1) }} <span><i :style="{width: ((step+1)/pages.length*100) + '%'}"></i></span> {{ pad(pages.length) }}</div>
-      <nav>
-        <button :disabled="!step" :aria-label="t('annual.prev')" @click="move(-1)"><ArrowLeft :size="19"/></button>
-        <button v-if="step+1 < pages.length" :aria-label="t('annual.next')" @click="move(1)"><ArrowRight :size="19"/></button>
-        <button v-else :disabled="!step" :aria-label="t('annual.again')" @click="step = 0"><RotateCcw :size="18"/></button>
-      </nav>
+      <span v-if="pages.length > 1" class="hint">
+        <span>{{ t("annual.scroll") }}</span><span>{{ t("annual.swipe") }}</span>
+      </span>
     </footer>
   </div>
 </template>
@@ -327,31 +331,31 @@ function play(track: Track) {
 .vista,.vista::after { position:absolute; inset:0; pointer-events:none }
 .vista { z-index:-1; overflow:hidden }
 .vista::after {
-  content:""; background:linear-gradient(90deg,var(--night) 0%,#081729ec 19%,#081729bd 38%,transparent 68%),
+  content:""; background:linear-gradient(90deg,var(--night) 0%,#081729ec 19%,#081729bd 49%,transparent 68%),
     linear-gradient(0deg,var(--night),transparent 21%,transparent 77%,#08172999);
 }
 .vista .landscape { width:max(100%,167vh); height:auto; left:auto; top:50%; translate:0 -50% }
-:is(.month,.timeline,.album) { --sun-height:34px }
-:is(.artist,.repeat,.companion) { --sun-height:58px }
-:is(.playlist,.song,.hearts,.recap) { --sun-height:-95px }
-:is(.plays,.collection,.lineup) .landscape { filter:hue-rotate(-18deg) saturate(.78) }
-:is(.month,.timeline,.album) .landscape { filter:sepia(.3) saturate(1.28) }
-:is(.artist,.repeat,.companion) .landscape { filter:hue-rotate(28deg) brightness(.82) }
-:is(.playlist,.song,.hearts,.recap) .landscape { filter:grayscale(1) sepia(.85) hue-rotate(167deg) brightness(.74) }
+.journey-enter-active,.journey-leave-active { transition:opacity .85s ease, transform 1.15s ease-out }
+.journey-enter-from { opacity:0; transform:scale(1.08) translateX(2%) }
+.journey-leave-to { opacity:0; transform:scale(1.05) translateX(-2%) }
+@media (prefers-reduced-motion:reduce) {
+  .journey-enter-active,.journey-leave-active { transition:none }
+}
 header,footer { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; min-height:clamp(62px,10vh,98px) }
 header { border-bottom:1px solid var(--rule) }
 footer { border-top:1px solid var(--rule) }
-.back,.brand,.contents,.action,nav,.folio,.chapter { display:flex; align-items:center; gap:12px }
+.back,.brand,.contents,.action,.folio,.chapter { display:flex; align-items:center; gap:12px }
 .back,.contents { justify-self:start; padding-block:10px }
 .brand { letter-spacing:.28em; font-weight:800; font-size:13px }
 .brand svg,.chapter,.folio,.ticket b { color:var(--gold) }
-.scope,nav { justify-self:end }
+.scope,.hint { justify-self:end }
 .scope { letter-spacing:.12em; font-size:12px }
-nav { gap:0 }
-nav button { padding:11px 14px; border:1px solid var(--rule) }
-nav button + button { border-left:none }
-nav button:disabled { opacity:.35; cursor:default }
-nav button:enabled:hover { background:var(--ink); color:var(--night) }
+.hint { font-size:12px; color:#bcc6d2; text-align:right }
+.hint span:last-child { display:none }
+@media (pointer:coarse) {
+  .hint span:first-child { display:none }
+  .hint span:last-child { display:inline }
+}
 .contents { position:relative }
 select { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; background:var(--night); color:var(--ink) }
 .contents:hover,.back:hover { color:var(--gold) }
@@ -373,37 +377,88 @@ p { margin-top:18px; color:#e1e5eb; font-size:clamp(15px,1.35vw,21px) }
 small { display:block; margin-top:22px; color:#bcc6d2; font-size:12px }
 .action { margin-top:clamp(20px,4vh,44px); background:var(--gold); color:var(--night); padding:13px 24px; gap:22px; font-weight:700; transition:background .3s }
 .action:hover { background:var(--ink) }
-:is(.artist,.song,.companion,.hearts,.month) h1 { font:700 clamp(34px,5vw,82px)/1.24 var(--font-sans); margin-top:28px; letter-spacing:0 }
+:is(.artist,.song,.hearts) h1 { font:700 clamp(34px,5vw,82px)/1.24 var(--font-sans); margin-top:28px; letter-spacing:0 }
 .sleeve,.portrait { position:absolute; left:125%; top:50%; translate:0 -50%; width:min(23vw,42vh); aspect-ratio:1; object-fit:cover; border:7px solid var(--ink); box-shadow:0 12px 38px #050c2080; rotate:5deg }
 .sleeve { display:grid; place-items:center; font-size:7vw; font-weight:900 }
 .sleeve img,.tile img { width:100%; height:100%; object-fit:cover }
-.bars,.months { display:flex; margin:3vh 0; gap:5px }
-.bars { height:24vh }
-.bars button,.months span { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:end; gap:9px; font:12px monospace }
-.bars i { width:55%; background:#e2edffac; min-height:3px; transform-origin:bottom }
-.bars button[aria-pressed=true] i,.months .active { background:var(--gold); color:var(--night) }
-.bars button:disabled { opacity:.4; cursor:default }
-.months span { padding:8px 0; border:1px solid var(--rule) }
-.detail { color:var(--gold) }
-.detail p { margin-top:4px }
-.list,.ranking { margin-top:18px }
-.list button,.ranking li { display:flex; width:100%; align-items:center; gap:14px; text-align:left; padding:clamp(7px,1.4vh,18px) 0; border-bottom:1px solid var(--rule); font-size:13px }
-.list button:hover,.list b,.ranking b { color:var(--gold) }
-.ranking strong { flex:1; min-width:0; font-size:clamp(16px,1.8vw,28px); font-weight:600 }
-.list strong { font-size:16px }
-.tile { width:clamp(36px,6vh,60px); aspect-ratio:1; display:grid; place-items:center }
+/* Artist names share the skyline like lettering on a concert poster. */
+.bill {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(22px,4vh,48px) 6%;
+  margin:5vh 0 2vh; text-shadow:0 3px 12px var(--night);
+}
+.bill li { position:relative; padding-left:1.6em; align-self:center; color:var(--gold); rotate:-3deg; min-width:0 }
+.bill li:first-child { grid-column:1/-1; margin-left:11%; color:var(--ink) }
+.bill li:nth-child(3) { translate:0 -14px; color:#acdae5 }
+.bill li:nth-child(4) { margin-left:14%; color:#f2b6a4 }
+.bill li:nth-child(5) { translate:0 -8px; color:var(--ink) }
+.bill b { position:absolute; top:0; left:0; font:italic 17px Georgia,serif }
+.bill strong { display:block; font-size:clamp(23px,3.5vw,60px); font-weight:900; line-height:1.18; letter-spacing:.015em }
+.bill li:first-child strong { font-size:clamp(38px,6vw,106px); letter-spacing:.04em }
+.bill li:nth-child(n+4) strong { font-size:clamp(19px,2.5vw,40px) }
+.bill li:nth-child(n+2) strong.lengthy { font-size:clamp(16px,2vw,32px); text-wrap:balance }
+.bill span { display:flex; align-items:center; gap:8px; margin-top:5px; font-size:12px }
+.bill span::before { content:""; display:block; width:25px; height:1px; background:currentColor }
+.bill li:first-child::after { content:"✦"; position:absolute; right:7%; bottom:-.35em; font:32px Georgia; color:var(--gold) }
+
+/* Two featured sleeves and a lower fan of three. */
+.jackets {
+  display:flex; align-items:center; flex-wrap:wrap; justify-content:center;
+  margin:clamp(20px,4vh,42px) auto 0; width:min(94%,56vh); isolation:isolate;
+}
+.jackets li {
+  position:relative; width:31%; background:#fff6dc; color:#192438; padding:1.5%;
+  box-shadow:0 4px 16px #020f2470; rotate:var(--angle); font-size:11px;
+  line-height:1.35; transition:scale .25s,rotate .25s;
+}
+.jackets li:first-child { --angle:-8deg; width:43%; z-index:1 }
+.jackets li:nth-child(2) { --angle:7deg; width:36%; margin-left:4%; background:#e6efea }
+.jackets li:nth-child(3) { --angle:5deg; margin-top:6% }
+.jackets li:nth-child(4) { --angle:-6deg; background:#ffe9cb }
+.jackets li:nth-child(5) { --angle:10deg; margin-top:-7% }
+.jackets li:is(:hover,:focus) { z-index:3; scale:1.07; rotate:0deg }
+.jackets li:is(:hover,:focus) strong { white-space:normal }
+.jackets b { position:absolute; top:-6px; left:-5px; background:#f7c386; font:italic 17px Georgia,serif; padding:1px 6px }
+.jackets strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:14px; margin:4px 0 1px }
+.art { display:grid; place-items:center; aspect-ratio:1; position:relative; overflow:hidden; color:#fff9dd }
+.art img { position:absolute; width:100%; height:100%; object-fit:cover }
+.art span { display:grid; place-items:center; width:75%; height:75%; border:1px solid; border-radius:50%; font:800 clamp(22px,4vh,54px)/1 var(--font-sans); box-shadow:0 0 0 4px #ffffff38,0 0 0 10px #ffffff20,0 0 0 17px #ffffff15 }
+
+/* A setlist assembled from individual strips of paper. */
+.list { display:flex; flex-direction:column; gap:clamp(5px,.85vh,12px); margin:clamp(20px,3.5vh,42px) 0 0; width:min(100%,560px) }
+.list button {
+  display:flex; align-items:center; position:relative; width:86%; gap:12px; text-align:left;
+  padding:5px 14px; background:#fff3d7; color:#1e2b46; box-shadow:0 3px 9px #03081866;
+  rotate:var(--angle); transition:scale .2s, rotate .2s;
+}
+.list button:nth-child(1) { --angle:-3deg; margin-left:3%; background:#ffd598 }
+.list button:nth-child(2) { --angle:2deg; margin-left:11% }
+.list button:nth-child(3) { --angle:-1deg; background:#dfeaed }
+.list button:nth-child(4) { --angle:3deg; margin-left:7% }
+.list button:nth-child(5) { --angle:-2deg; margin-left:2% }
+.list button:first-child::after,.list button:nth-child(4)::after { content:""; position:absolute; right:9%; top:-6px; width:22%; height:13px; background:#e8c99ab5; rotate:6deg }
+.list button:hover,.list button:focus-visible { z-index:2; scale:1.04; rotate:0deg }
+.list b { color:#9d452f; font:italic bold 24px Georgia,serif; border-bottom:2px solid; rotate:-8deg }
+.list strong { font:700 clamp(15px,1.65vw,22px)/1.3 "Kaiti SC","KaiTi",cursive,var(--font-sans); letter-spacing:.03em }
+.times { font:italic bold 13px Georgia,var(--font-sans); white-space:nowrap }
+.tile { flex:none; width:clamp(34px,6vh,60px); aspect-ratio:1; display:grid; place-items:center; color:white }
+.playlist .action { margin-top:clamp(20px,3.5vh,40px) }
 .ticket dl { margin:20px 0; border-block:1px solid var(--rule); padding-bottom:14px }
 .ticket dt { font-size:12px; color:var(--gold); margin-top:12px }
 .ticket dd { font-size:clamp(17px,2vw,30px); font-weight:600 }
 @media(max-aspect-ratio:6/5),(max-width:700px) {
   .yearbook { --margin:5vw }
+  .bill { width:92%; margin-inline:auto }
+  .jackets { width:min(90%,54vh) }
+  .jackets strong { font-size:12px }
+  .list button { gap:7px; padding:5px 9px }
+  .list b { font-size:19px }
+  .times { font-size:12px }
   .vista .landscape { width:max(115vw,92vh); top:-5vh; right:-7vh; translate:0 0 }
   .vista::after { background:linear-gradient(#081729b0,transparent 16%,transparent 31%,#081729d9 43%,var(--night) 55%) }
   header,footer { min-height:62px }
   .brand { font-size:11px; gap:6px }
   .back,.contents { gap:5px; font-size:12px }
   .scope { font-size:11px; letter-spacing:0 }
-  nav button { padding:10px }
   .folio { gap:7px }
   main { padding:16px 0 }
   section { width:100%; padding:0; margin:auto 0 3vh }
@@ -415,8 +470,7 @@ small { display:block; margin-top:22px; color:#bcc6d2; font-size:12px }
   .action { margin-top:18px; padding:11px 19px }
   p { margin-top:12px }
   .sleeve,.portrait { width:min(30vw,16vh); left:auto; right:14%; top:-4vh; translate:0 -100%; border-width:4px }
-  :is(.lineup,.album,.playlist,.recap,.timeline) .landscape { filter:brightness(.38) }
-  .bars { height:20vh }
+  :is(.lineup,.album,.playlist,.recap) .vista::after { background:linear-gradient(#081729cc,transparent 17%,#081729da 33%,var(--night) 54%) }
 }
 @media(max-height:600px) {
   .vista .landscape { filter:brightness(.42) }
@@ -426,9 +480,8 @@ small { display:block; margin-top:22px; color:#bcc6d2; font-size:12px }
 }
 @media(prefers-reduced-motion:no-preference) {
   section { animation:reveal .55s ease-out }
-  .list button,.ranking li { animation:reveal .4s calc(var(--i)*70ms) backwards }
-  .bars i { animation:rise .55s calc(var(--i)*38ms) backwards }
+  .list button,.bill li,.jackets li { animation:place .52s calc(.085s * var(--i)) backwards }
+  @keyframes place { from { opacity:0; transform:translateY(-20px) rotate(-5deg) scale(.88) } }
   @keyframes reveal { from { opacity:0; transform:translateY(14px) } }
-  @keyframes rise { from { transform:scaleY(0) } }
 }
 </style>

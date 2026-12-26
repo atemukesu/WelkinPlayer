@@ -550,11 +550,9 @@ export const useProfileStore = defineStore("profile", () => {
   function recordPlay(path: string | undefined) {
     if (!path) return;
     path = profileKey(path);
-    const now = new Date();
-    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    countPlay(profile.value, path, month);
+    countPlay(profile.value, path);
     profile.value.recent = [path, ...profile.value.recent.filter((item) => item !== path)].slice(0, RECENT_LIMIT);
-    enqueue({ type: "recordPlay", key: path, month });
+    enqueue({ type: "recordPlay", key: path });
     scheduleSave();
   }
 
