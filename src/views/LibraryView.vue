@@ -10,7 +10,7 @@ import { coverPending, initial } from "../lib/format";
 import { trackKey } from "../lib/sources";
 import type { View } from "../lib/app";
 import PlaylistCover from "../components/PlaylistCover.vue";
-import AnnualOrbit from "../components/AnnualOrbit.vue";
+import AnnualLandscape from "../components/AnnualLandscape.vue";
 import TrackCard from "../components/TrackCard.vue";
 import TrackContextMenu from "../components/TrackContextMenu.vue";
 
@@ -107,10 +107,10 @@ function confirmCreate() { const name = newName.value.trim(); if (name) profile.
 
 <template>
   <div class="mx-auto w-full max-w-6xl px-6 py-6 lg:px-8 lg:py-8">
-    <button v-if="showAnnual" class="rewind" @click="emit('navigate', 'annual')">
-      <AnnualOrbit aria-hidden="true" />
+    <button v-if="showAnnual" class="rewind ak-frame" @click="emit('navigate', 'annual')">
+      <AnnualLandscape aria-hidden="true" />
       <span class="relative">
-        <small>WELKIN REWIND / 2026</small>
+        <small>WELKIN　/　2026</small>
         <strong>{{ t("annual.title") }}</strong>
       </span>
       <span class="open"><span>{{ t("annual.start") }}</span><ArrowUpRight :size="20" /></span>
@@ -215,17 +215,23 @@ function confirmCreate() { const name = newName.value.trim(); if (name) profile.
 </template>
 
 <style scoped>
-.rewind { display:flex; align-items:center; justify-content:space-between; isolation:isolate; position:relative; width:100%; text-align:left; overflow:hidden; margin-bottom:22px; background:#241347; color:#fef9ef; padding:clamp(18px,3vw,32px); border-radius:16px; container-type:inline-size }
+.rewind {
+  position:relative; isolation:isolate; overflow:hidden; width:100%; display:flex;
+  justify-content:space-between; align-items:center; text-align:left; margin-bottom:24px;
+  color:#fff6e1; padding:clamp(22px,3vw,38px); background:#0a192c; container-type:inline-size;
+}
 .rewind:focus-visible { outline:3px solid var(--accent); outline-offset:3px }
-.rewind > svg { position:absolute; width:clamp(250px,53cqw,560px); right:6%; z-index:-1; color:#b298ff; transition:transform .6s }
-.rewind:hover > svg { transform:scale(1.08) rotate(12deg) }
-.rewind small { color:#d6ff58; font:700 clamp(10px,1.5cqw,13px) monospace; letter-spacing:.13em }
-.rewind strong { display:block; font-size:clamp(22px,4cqw,42px); font-weight:950; line-height:1.25; margin-top:8px }
-.open { position:relative; display:flex; align-items:center; gap:12px; background:#dcff63; color:#201033; padding:12px 20px; border-radius:40px; font-size:14px; font-weight:800 }
-@container (max-width:580px) {
+.rewind .landscape {
+  z-index:-1; width:76%; height:auto; left:auto; top:50%; translate:0 -57%;
+  mask-image:linear-gradient(90deg,transparent,#000 58%);
+}
+.rewind small { font:600 12px monospace; letter-spacing:.22em; color:#ffd29c }
+.rewind strong { display:block; font-size:clamp(21px,3.6cqw,36px); font-weight:700; letter-spacing:.08em; margin-top:8px }
+.open { display:flex; align-items:center; gap:12px; background:#0a192cdc; padding:11px 16px; font-size:14px; transition:translate .3s }
+.rewind:hover .open { translate:4px -4px }
+@container (max-width:620px) {
   .rewind .open span { display:none }
-  .rewind .open { padding:10px }
-  .rewind > svg { right:-95px }
-  .rewind strong { max-width:64cqw }
+  .rewind .open { padding:6px }
+  .rewind .landscape { width:110%; right:-8%; mask-image:linear-gradient(90deg,transparent 32%,#000 85%) }
 }
 </style>

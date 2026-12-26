@@ -3,12 +3,12 @@
  SPDX-License-Identifier: GPL-3.0-only
 -->
 <script setup lang="ts">
-import { computed, ref, onMounted, watch } from "vue";
-import { ArrowLeft, ArrowRight, Play, RotateCcw, X } from "@lucide/vue";
+import { computed, ref, onMounted, onUnmounted, watch } from "vue";
+import { ArrowLeft, ArrowRight, Play, RotateCcw, ListMusic, AudioLines } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { usePlayerStore, type Track } from "../stores/player";
 import { profileKeyForTrack, useProfileStore } from "../stores/profile";
-import AnnualOrbit from "../components/AnnualOrbit.vue";
+import AnnualLandscape from "../components/AnnualLandscape.vue";
 import { initial, pad } from "../lib/format";
 import { albumKey, groupKeys, isUnknownGroup } from "../lib/grouping";
 import { requestMeta as vRequestMeta } from "../directives/requestMeta";
@@ -103,7 +103,7 @@ const leader = computed(() => report.value.leaders[monthIndex.value]);
 const activeMonths = computed(() => report.value.months.filter(Boolean).length);
 const replayShare = computed(() => new Intl.NumberFormat(locale.value, { style: "percent", maximumFractionDigits: 1 })
   .format((report.value.plays - report.value.tracks) / report.value.plays));
-const dialog = ref<HTMLDialogElement>();
+const content = ref<HTMLElement>();
 const step = ref(0);
 const pages = computed(() => {
   const list = ["intro"];
@@ -130,7 +130,9 @@ const page = computed(() => pages.value[step.value]);
 const favorite = computed(() => report.value.top[0]?.[0]);
 const artistTrack = computed(() => report.value.top.find(([track]) =>
   groupKeys(track, "artists").includes(report.value.artist?.[0]))?.[0]);
-onMounted(() => dialog.value?.showModal());
+onMounted(() => window.addEventListener("keydown", onKey));
+onUnmounted(() => window.removeEventListener("keydown", onKey));
+watch(page, () => { if (content.value) content.value.scrollTop = 0; });
 watch(pages, (next, prev) => {
   const index = next.indexOf(prev[step.value]);
   step.value = Math.max(0, index);
@@ -140,6 +142,8 @@ function move(delta: number) {
   step.value = Math.max(0, Math.min(pages.value.length - 1, step.value + delta));
 }
 function onKey(event: KeyboardEvent) {
+  if (event.target instanceof HTMLSelectElement || event.altKey || event.metaKey || event.ctrlKey) return;
+  if (event.key === "Escape") emit("back");
   if (event.key === "ArrowLeft") move(-1);
   if (event.key === "ArrowRight") move(1);
 }
@@ -161,51 +165,24 @@ function play(track: Track) {
 </script>
 
 <template>
-  <dialog ref="dialog" class="story" :class="page" :aria-label="t('annual.title')"
-    @cancel.prevent="emit('back')" @keydown.stop="onKey">
-    <div class="scene" :key="page" aria-hidden="true">
-      <template v-if="page === 'intro' || page === 'recap'">
-        <AnnualOrbit class="orbit" />
-        <AnnualOrbit class="echo" />
-      </template>
-      <svg v-else-if="['plays','repeat','album'].includes(page)" class="ripples" viewBox="-500 -500 1000 1000">
-        <rect v-for="i in 25" :key="i" :x="-i*16" :y="-i*16" :width="i*32" :height="i*32"
-          :rx="i*6" :transform="`rotate(${i*5})`" fill="none" stroke="currentColor" :stroke-width="i*.45"/>
-      </svg>
-      <div v-else-if="page === 'month'" class="sunset">
-        <svg viewBox="0 0 1000 300" preserveAspectRatio="none">
-          <path v-for="i in 18" :key="i" :transform="`translate(0 ${i*14})`" d="M-200 0 Q0 195 250 60 T720 65 T1200 40" fill="none" stroke="currentColor" stroke-width="6"/>
-        </svg>
-      </div>
-      <div v-else-if="['artist','hearts'].includes(page)" class="flower">
-        <i v-for="i in 16" :key="i" :style="{transform: 'rotate(' + i*22.5 + 'deg)'}"></i>
-      </div>
-      <template v-else>
-        <div class="record"></div>
-        <div class="record second"></div>
-      </template>
+  <div class="yearbook" :class="page" :aria-label="t('annual.title')">
+    <div class="vista" aria-hidden="true">
+      <AnnualLandscape />
     </div>
-
     <header>
-      <div class="steps">
-        <button v-for="(name, i) in pages" :key="name" :class="{ seen: i <= step }"
-          :aria-label="(i + 1) + ' / ' + pages.length" :aria-current="i === step ? 'step' : undefined" @click="step = i"></button>
-      </div>
-      <div class="tools">
-        <b>WELKIN <i>REWIND</i></b>
-        <b class="ml-auto">{{ report.dated ? "2026" : t(report.collectionOnly ? "annual.collection" : "annual.all") }}</b>
-        <button class="round" :aria-label="t('annual.close')" @click="emit('back')"><X :size="22"/></button>
-      </div>
+      <button class="back" @click="emit('back')"><ArrowLeft :size="17"/>{{ t("annual.close") }}</button>
+      <span class="brand"><AudioLines :size="20"/> WELKIN</span>
+      <span class="scope">{{ report.dated ? "2026" : t(report.collectionOnly ? "annual.collection" : "annual.all") }}</span>
     </header>
-
-    <main @touchstart.passive="touchStart" @touchend.passive="touchEnd" aria-live="polite">
+    <main ref="content" @touchstart.passive="touchStart" @touchend.passive="touchEnd" aria-live="polite">
       <section :key="page">
+        <div class="chapter">{{ pad(step + 1) }} <i></i> {{ t("annual.chapters." + page) }}</div>
         <template v-if="page === 'intro'">
           <p v-if="profile.nickname" class="nickname">{{ profile.nickname }}</p>
           <h1>2026</h1>
           <h2>{{ t("annual.title") }}</h2>
           <p>{{ !library.size ? t(loading ? "library.loading" : "annual.empty") : t(report.dated ? "annual.intro" : "annual.archive") }}</p>
-          <button v-if="library.size || !loading" class="pill" @click="library.size ? move(1) : emit('browse')">
+          <button v-if="library.size || !loading" class="action ak-clip-tr" @click="library.size ? move(1) : emit('browse')">
             {{ t(library.size ? "annual.start" : "annual.browse") }} <ArrowRight :size="20"/>
           </button>
           <small v-if="!report.collectionOnly && library.size">{{ t(report.dated ? "annual.note" : "annual.lifetime") }}</small>
@@ -304,11 +281,10 @@ function play(track: Track) {
               <template v-if="!report.collectionOnly">{{ count }} {{ t("stats.unit") }}</template>
             </button>
           </div>
-          <button class="pill" @click="play(favorite)"><Play :size="18" />{{ t("annual.replay") }}</button>
+          <button class="action ak-clip-tr" @click="play(favorite)"><Play :size="18" />{{ t("annual.replay") }}</button>
         </template>
         <template v-else-if="page === 'recap' && favorite">
           <div class="ticket">
-            <b>WELKIN REWIND / {{ report.dated ? "2026" : t("annual.all") }}</b>
             <h2>{{ profile.nickname || t("annual.recap") }}</h2>
             <p>{{ t("annual.summary", {plays:report.plays, tracks:report.tracks}) }}</p>
             <dl>
@@ -318,133 +294,141 @@ function play(track: Track) {
             </dl>
             {{ t("annual.outro") }}
           </div>
-          <button class="pill" @click="step = 0"><RotateCcw :size="18"/>{{ t("annual.again") }}</button>
+          <button class="action ak-clip-tr" @click="step = 0"><RotateCcw :size="18"/>{{ t("annual.again") }}</button>
         </template>
       </section>
     </main>
     <footer>
-      <button class="round" :disabled="step === 0" :aria-label="t('annual.prev')" @click="move(-1)"><ArrowLeft/></button>
-      <span>{{ pad(step + 1) }} / {{ pad(pages.length) }}</span>
-      <button v-if="step + 1 < pages.length" class="round" :aria-label="t('annual.next')" @click="move(1)"><ArrowRight/></button>
-      <button v-else class="round" :aria-label="t('annual.again')" :disabled="!step" @click="step = 0"><RotateCcw/></button>
+      <label class="contents">
+        <ListMusic :size="19"/>{{ t("annual.contents") }}
+        <select v-model.number="step" :aria-label="t('annual.contents')">
+          <option v-for="(name,i) in pages" :key="name" :value="i">{{ pad(i+1) }}　{{ t("annual.chapters." + name) }}</option>
+        </select>
+      </label>
+      <div class="folio">{{ pad(step+1) }} <span><i :style="{width: ((step+1)/pages.length*100) + '%'}"></i></span> {{ pad(pages.length) }}</div>
+      <nav>
+        <button :disabled="!step" :aria-label="t('annual.prev')" @click="move(-1)"><ArrowLeft :size="19"/></button>
+        <button v-if="step+1 < pages.length" :aria-label="t('annual.next')" @click="move(1)"><ArrowRight :size="19"/></button>
+        <button v-else :disabled="!step" :aria-label="t('annual.again')" @click="step = 0"><RotateCcw :size="18"/></button>
+      </nav>
     </footer>
-  </dialog>
+  </div>
 </template>
 
 <style scoped>
-.story {
-  --paper:#241347; --ink:#fff8ec; --pop:#d9ff5d; --art:#a98bff;
-  position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
-  margin:0; padding:max(10px,env(safe-area-inset-top)) 0 max(16px,env(safe-area-inset-bottom));
-  color:var(--ink); background:var(--paper); overflow:hidden; isolation:isolate;
-  transition:background .4s; font-weight:700;
+.yearbook {
+  --ink:#fff8e8; --gold:#ffd39b; --rule:#fff4d83d; --night:#081729;
+  --margin:clamp(24px,6vw,120px);
+  position:fixed; inset:0; isolation:isolate; overflow:hidden;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+  padding:env(safe-area-inset-top) var(--margin) env(safe-area-inset-bottom);
+  background:var(--night); color:var(--ink); font-size:14px; line-height:1.6;
 }
-.story[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto }
-.timeline { --paper:#092d34; --pop:#caff64; --art:#16616b }
-.repeat { --paper:#4526a6; --art:#6239c4; --pop:#ffec80 }
-.companion { --paper:#fff3ca; --ink:#3d1947; --pop:#a71a56; --art:#ffd498 }
-.lineup { --paper:#f8c8ee; --ink:#131528; --pop:#53218c; --art:#ed91c9 }
-.album { --paper:#14204a; --art:#263875; --pop:#ffbb75 }
-.hearts { --paper:#700d39; --art:#c92b63; --pop:#fff5ad }
-.hearts .flower i { background:linear-gradient(var(--art),var(--paper)) }
-.recap { --paper:#201142; --art:#7955d5 }
-.hearts h1,.companion h1 { font-size:clamp(36px,8vmin,92px) }
-.repeat h1 { font-size:min(20vw,20vh) }
-.bars,.months { display:flex; margin:4vh auto; gap:clamp(3px,1vw,12px); max-width:680px }
-.bars { height:28vh }
-.bars button,.months span { flex:1; display:flex; align-items:center; justify-content:end; flex-direction:column; gap:12px; font:700 clamp(10px,2vw,16px) monospace }
-.bars button:disabled { visibility:visible; opacity:.35; cursor:default }
-.bars i { display:block; width:85%; background:#85ddcf; border-radius:50px; min-height:4px; transform-origin:bottom; animation:grow .7s calc(.04s * var(--i)) backwards }
-.bars button[aria-pressed=true] i,.months .active { background:var(--pop); color:var(--paper) }
-.detail { color:var(--pop); animation:enter .45s }
-.detail p { color:var(--ink); margin-top:6px }
-.months span { aspect-ratio:1; justify-content:center; border:1px solid; border-radius:50% }
-.ranking { max-width:560px; margin:4vh auto 0 }
-.ranking li { display:flex; align-items:center; gap:14px; padding:1.6vh 12px; border-bottom:1px solid; animation:enter .5s calc(.1s * var(--i)) backwards; font-size:14px }
-.ranking strong { flex:1; min-width:0; text-align:left; font-size:clamp(18px,3vh,32px); line-height:1.2 }
-.ranking li:first-child,.ranking b { color:var(--pop) }
-.ticket { width:min(100%,440px); margin:auto; color:#231336; background:#fff5d6; border-radius:18px; padding:clamp(18px,4vh,40px); box-shadow:8px 8px 0 #fd815e; text-align:left }
-.ticket b { font:900 13px monospace; letter-spacing:.14em }
-.ticket h2 { margin-top:12px }
-.ticket dl { border-block:2px dashed; margin:2vh 0; padding-bottom:2vh }
-.ticket dt { font-size:12px; color:#744684; margin-top:1.5vh }
-.ticket dd { font-size:clamp(18px,3vh,30px); font-weight:900 }
-@keyframes grow { from { transform:scaleY(0) } }
-.story::backdrop { background:#241347 }
-.plays,.collection { --paper:#d9ff5d; --ink:#13152c; --pop:#331fa6; --art:#a6d634 }
-.month { --paper:#ff9063; --ink:#371339; --pop:#371339; --art:#ac305d; background:linear-gradient(#ff886b,#ffbd76 55%,#ff7791) }
-.artist { --paper:#311560; --ink:#fff9ec; --pop:#fcfa83; --art:#8838c5 }
-.song { --paper:#ffbada; --ink:#260c32; --pop:#5e1591; --art:#fb78ab }
-.playlist { --paper:#161129; --ink:#fff8ec; --pop:#d9ff5d; --art:#6445bb }
-.scene { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:-1; color:var(--art) }
-.scene > * { position:absolute; aspect-ratio:1 }
-.orbit,.echo { width:max(66vw,86vh); top:50%; right:-13%; translate:0 -50%; animation:spin 50s linear infinite }
-.echo { top:95%; left:-28%; width:55vw; opacity:.22; animation-direction:reverse }
-.scene::before { content:""; position:absolute; inset:0; z-index:1; background:linear-gradient(var(--paper),transparent 17%,transparent 84%,var(--paper)) }
-.intro .scene::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,var(--paper),transparent 60%) }
-.ripples { width:150vmax; top:50%; left:50%; translate:-50% -50%; animation:spin 90s linear infinite }
-.sunset { width:100%; height:100%; background:radial-gradient(circle at 50% 79%,#fff59d 0 27vmin,transparent 27.2vmin) }
-.sunset svg { position:absolute; bottom:-5%; width:130%; height:35%; animation:drift 8s ease-in-out infinite alternate }
-.flower { width:106vmin; top:50%; left:50%; translate:-50% -50%; animation:spin 65s linear infinite }
-.flower i { position:absolute; bottom:50%; left:44%; width:12%; height:51%; background:linear-gradient(var(--art),#421073); transform-origin:bottom; border-radius:100% }
-.record { width:78vmin; border-radius:50%; right:-27vmin; top:-34vmin; background:repeating-radial-gradient(circle,var(--art) 0 4px,transparent 5px 12px); animation:float 6s ease-in-out infinite alternate }
-.second { top:auto; bottom:-40vmin; left:-30vmin; animation-delay:-3s }
-header,footer { width:min(92%,1100px); margin:auto }
-.steps,.tools,footer,.pill,.list button { display:flex; align-items:center; gap:12px }
-.steps { gap:5px }
-.steps button { flex:1; padding:10px 0; opacity:.25 }
-.steps button::before { content:""; display:block; background:currentColor; height:3px; border-radius:9px }
-.steps .seen { opacity:1 }
-.tools b,footer { font:900 clamp(11px,1.4vw,15px) monospace; letter-spacing:.07em }
-.tools i,.list b { color:var(--pop) }
-.round { border:1.5px solid; width:44px; height:44px; display:grid; place-items:center; border-radius:50%; background:var(--paper) }
-button:disabled { visibility:hidden }
-footer { justify-content:space-between }
-.story :focus-visible { outline:3px solid currentColor; outline-offset:3px }
-main { overflow:auto; display:flex; padding:16px 5%; overscroll-behavior:contain; touch-action:pan-y }
-section { width:min(100%,900px); margin:auto; text-align:center; overflow-wrap:anywhere }
-section > * { animation:enter .6s cubic-bezier(.22,1,.36,1) backwards }
-section > :nth-child(2) { animation-delay:.1s }
-section > :nth-child(3) { animation-delay:.18s }
-section > :nth-child(4) { animation-delay:.25s }
-h1 { font-size:clamp(48px,14vmin,165px); font-weight:1000; line-height:1.12; letter-spacing:-.055em; margin:.16em 0; color:var(--pop); text-wrap:balance }
-h2 { font-size:clamp(21px,4vmin,46px); font-weight:900; line-height:1.2; text-wrap:balance }
-p { font-size:clamp(16px,2.5vmin,26px); margin-top:16px }
-.intro section { width:min(100%,1100px); text-align:left; padding-right:40% }
-.intro h1 { font-size:min(17vw,25vh); line-height:1; margin:.05em 0 .1em -.04em; letter-spacing:-.04em }
-.intro :is(h1,h2,p,small) { text-shadow:0 2px 12px var(--paper) }
-.intro .nickname { margin-top:0; font-size:20px }
-.intro small { display:block; margin-top:22px; font-weight:500; font-size:12px }
-.pill { width:fit-content; background:var(--pop); color:var(--paper); padding:15px 26px; border-radius:48px; margin:clamp(18px,4vh,40px) auto 0; transition:scale .2s }
-.pill:hover,.round:hover { scale:1.05 }
-.intro .pill { margin-left:0 }
-.plays h1 { font:900 min(20vw,28vh)/1 Arial,sans-serif; letter-spacing:-.035em }
-.month h1 { font-size:min(14vw,18vh); letter-spacing:0 }
-.artist h1,.song h1 { font-size:clamp(38px,9vmin,104px); margin-top:3vh }
-.portrait,.sleeve { width:min(47vw,30vh); aspect-ratio:1; margin:4vh auto; object-fit:cover; box-shadow:0 14px 52px #16062c44 }
-.portrait { border-radius:50%; border:6px solid var(--pop) }
-.sleeve { position:relative; rotate:-7deg; translate:-16% 0; display:grid; place-items:center; font-size:12vmin; color:white; background:#80388d; box-shadow:6px 6px 0 var(--ink) }
-.sleeve::before { content:""; position:absolute; inset:3%; border-radius:50%; z-index:-1; translate:45% 0; background:radial-gradient(circle,#23112f 4%,#ff765d 4% 23%,transparent 24%),repeating-radial-gradient(circle,#fff2 0 1px,transparent 1px 4px),conic-gradient(#111,#625482,#111 30% 60%,#625482,#111); animation:slideOut .85s .4s backwards,spin 7s linear infinite }
-.sleeve::after { content:""; position:absolute; inset:0; z-index:-1; background:inherit }
-@keyframes slideOut { from { translate:0 0 } }
+.vista,.vista::after { position:absolute; inset:0; pointer-events:none }
+.vista { z-index:-1; overflow:hidden }
+.vista::after {
+  content:""; background:linear-gradient(90deg,var(--night) 0%,#081729ec 19%,#081729bd 38%,transparent 68%),
+    linear-gradient(0deg,var(--night),transparent 21%,transparent 77%,#08172999);
+}
+.vista .landscape { width:max(100%,167vh); height:auto; left:auto; top:50%; translate:0 -50% }
+:is(.month,.timeline,.album) { --sun-height:34px }
+:is(.artist,.repeat,.companion) { --sun-height:58px }
+:is(.playlist,.song,.hearts,.recap) { --sun-height:-95px }
+:is(.plays,.collection,.lineup) .landscape { filter:hue-rotate(-18deg) saturate(.78) }
+:is(.month,.timeline,.album) .landscape { filter:sepia(.3) saturate(1.28) }
+:is(.artist,.repeat,.companion) .landscape { filter:hue-rotate(28deg) brightness(.82) }
+:is(.playlist,.song,.hearts,.recap) .landscape { filter:grayscale(1) sepia(.85) hue-rotate(167deg) brightness(.74) }
+header,footer { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; min-height:clamp(62px,10vh,98px) }
+header { border-bottom:1px solid var(--rule) }
+footer { border-top:1px solid var(--rule) }
+.back,.brand,.contents,.action,nav,.folio,.chapter { display:flex; align-items:center; gap:12px }
+.back,.contents { justify-self:start; padding-block:10px }
+.brand { letter-spacing:.28em; font-weight:800; font-size:13px }
+.brand svg,.chapter,.folio,.ticket b { color:var(--gold) }
+.scope,nav { justify-self:end }
+.scope { letter-spacing:.12em; font-size:12px }
+nav { gap:0 }
+nav button { padding:11px 14px; border:1px solid var(--rule) }
+nav button + button { border-left:none }
+nav button:disabled { opacity:.35; cursor:default }
+nav button:enabled:hover { background:var(--ink); color:var(--night) }
+.contents { position:relative }
+select { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; background:var(--night); color:var(--ink) }
+.contents:hover,.back:hover { color:var(--gold) }
+:focus-visible,.contents:focus-within { outline:2px solid var(--gold); outline-offset:3px }
+.folio { font:13px monospace }
+.folio span { width:clamp(52px,13vw,200px); height:1px; background:var(--rule) }
+.folio i { display:block; height:100%; background:currentColor; transition:width .45s }
+main { display:flex; overflow:auto; overscroll-behavior:contain; touch-action:pan-y; padding:24px 0 }
+section { position:relative; margin:auto 0; padding-left:3vw; width:51%; overflow-wrap:anywhere }
+.chapter { margin-bottom:clamp(15px,3vh,36px); font:600 13px var(--font-sans); letter-spacing:.18em }
+.chapter i { width:40px; height:1px; background:currentColor }
+h1,h2 { text-wrap:balance; line-height:1.24 }
+h1 { font:italic 500 clamp(68px,10vw,168px)/1.14 Georgia,"Times New Roman",serif; letter-spacing:-.04em; margin:12px 0; font-variant-numeric:lining-nums }
+h2 { font-weight:600; font-size:clamp(20px,2.5vw,40px); letter-spacing:.04em }
+.intro h1 { font-size:min(15vw,21vh); margin:0 0 10px; line-height:1 }
+.intro h2 { font-size:clamp(30px,3.45vw,62px); letter-spacing:.1em; font-weight:700 }
+p { margin-top:18px; color:#e1e5eb; font-size:clamp(15px,1.35vw,21px) }
+.nickname { color:var(--gold); margin:0 0 8px }
+small { display:block; margin-top:22px; color:#bcc6d2; font-size:12px }
+.action { margin-top:clamp(20px,4vh,44px); background:var(--gold); color:var(--night); padding:13px 24px; gap:22px; font-weight:700; transition:background .3s }
+.action:hover { background:var(--ink) }
+:is(.artist,.song,.companion,.hearts,.month) h1 { font:700 clamp(34px,5vw,82px)/1.24 var(--font-sans); margin-top:28px; letter-spacing:0 }
+.sleeve,.portrait { position:absolute; left:125%; top:50%; translate:0 -50%; width:min(23vw,42vh); aspect-ratio:1; object-fit:cover; border:7px solid var(--ink); box-shadow:0 12px 38px #050c2080; rotate:5deg }
+.sleeve { display:grid; place-items:center; font-size:7vw; font-weight:900 }
 .sleeve img,.tile img { width:100%; height:100%; object-fit:cover }
-.list { margin:3vh auto 0; max-width:530px; padding:0 16px; background:#161129df; border-radius:16px }
-.list button { width:100%; padding:clamp(5px,1vh,14px) 0; text-align:left; font-size:14px; animation:enter .55s calc(.1s * var(--i)) backwards }
-.list button + button { border-top:1px solid #ffffff32 }
-.list button:hover { color:var(--pop) }
-.tile { width:clamp(34px,6vh,60px); aspect-ratio:1; display:grid; place-items:center }
-@keyframes spin { to { rotate:360deg } }
-@keyframes drift { to { translate:-20% 6% } }
-@keyframes float { to { scale:1.25; translate:-4% 6% } }
-@keyframes enter { from { opacity:0; transform:translateY(36px) scale(.94) } }
-@media (max-aspect-ratio:1/1) {
-  .orbit { width:92vw; top:23%; right:-26% }
-  .echo { width:65vw; top:90%; left:-46% }
-  .intro section { padding:24vh 0 0 }
-  .intro h1 { font-size:22vw }
-  .intro .scene::after { content:""; position:absolute; inset:0; background:linear-gradient(transparent 25%,var(--paper) 54%,transparent 120%) }
+.bars,.months { display:flex; margin:3vh 0; gap:5px }
+.bars { height:24vh }
+.bars button,.months span { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:end; gap:9px; font:12px monospace }
+.bars i { width:55%; background:#e2edffac; min-height:3px; transform-origin:bottom }
+.bars button[aria-pressed=true] i,.months .active { background:var(--gold); color:var(--night) }
+.bars button:disabled { opacity:.4; cursor:default }
+.months span { padding:8px 0; border:1px solid var(--rule) }
+.detail { color:var(--gold) }
+.detail p { margin-top:4px }
+.list,.ranking { margin-top:18px }
+.list button,.ranking li { display:flex; width:100%; align-items:center; gap:14px; text-align:left; padding:clamp(7px,1.4vh,18px) 0; border-bottom:1px solid var(--rule); font-size:13px }
+.list button:hover,.list b,.ranking b { color:var(--gold) }
+.ranking strong { flex:1; min-width:0; font-size:clamp(16px,1.8vw,28px); font-weight:600 }
+.list strong { font-size:16px }
+.tile { width:clamp(36px,6vh,60px); aspect-ratio:1; display:grid; place-items:center }
+.ticket dl { margin:20px 0; border-block:1px solid var(--rule); padding-bottom:14px }
+.ticket dt { font-size:12px; color:var(--gold); margin-top:12px }
+.ticket dd { font-size:clamp(17px,2vw,30px); font-weight:600 }
+@media(max-aspect-ratio:6/5),(max-width:700px) {
+  .yearbook { --margin:5vw }
+  .vista .landscape { width:max(115vw,92vh); top:-5vh; right:-7vh; translate:0 0 }
+  .vista::after { background:linear-gradient(#081729b0,transparent 16%,transparent 31%,#081729d9 43%,var(--night) 55%) }
+  header,footer { min-height:62px }
+  .brand { font-size:11px; gap:6px }
+  .back,.contents { gap:5px; font-size:12px }
+  .scope { font-size:11px; letter-spacing:0 }
+  nav button { padding:10px }
+  .folio { gap:7px }
+  main { padding:16px 0 }
+  section { width:100%; padding:0; margin:auto 0 3vh }
+  .intro h1 { font-size:min(24vw,12vh) }
+  .intro h2 { font-size:clamp(25px,6vw,38px) }
+  h1 { font-size:17vw }
+  .chapter { margin-bottom:12px }
+  .intro small { margin-top:14px }
+  .action { margin-top:18px; padding:11px 19px }
+  p { margin-top:12px }
+  .sleeve,.portrait { width:min(30vw,16vh); left:auto; right:14%; top:-4vh; translate:0 -100%; border-width:4px }
+  :is(.lineup,.album,.playlist,.recap,.timeline) .landscape { filter:brightness(.38) }
+  .bars { height:20vh }
 }
-@media (prefers-reduced-motion:reduce) {
-  .story,.story * { animation:none !important; transition:none }
+@media(max-height:600px) {
+  .vista .landscape { filter:brightness(.42) }
+  .sleeve,.portrait { display:none }
+  section { margin-block:auto }
+  header,footer { min-height:52px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  section { animation:reveal .55s ease-out }
+  .list button,.ranking li { animation:reveal .4s calc(var(--i)*70ms) backwards }
+  .bars i { animation:rise .55s calc(var(--i)*38ms) backwards }
+  @keyframes reveal { from { opacity:0; transform:translateY(14px) } }
+  @keyframes rise { from { transform:scaleY(0) } }
 }
 </style>
